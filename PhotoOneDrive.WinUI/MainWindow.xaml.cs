@@ -172,14 +172,20 @@ public partial class MainWindow : Window
                 SetStatus("Scanning photos...");
             }
 
-            var photos = await _photoDiscoveryService.ScanFoldersAsync(_folderFilters, _rootPath);
-            await UpsertScanCacheAsync(photos);
+            var folders = _folderFilters.ToList();
+            var rootPath = _rootPath;
+            var photos = await Task.Run(async () =>
+            {
+                var scanned = await _photoDiscoveryService.ScanFoldersAsync(folders, rootPath).ConfigureAwait(false);
+                await UpsertScanCacheAsync(scanned).ConfigureAwait(false);
+                return scanned;
+            });
             _allPhotos.Clear();
             _allPhotos.AddRange(photos);
 
             if (_activeAlbumId is null)
             {
-                ApplyCurrentFilterAndSort();
+                await ApplyCurrentFilterAndSortAsync();
             }
             else
             {
@@ -343,7 +349,7 @@ public partial class MainWindow : Window
             _activeAlbumId = null;
         }
         await RefreshAlbumsAsync();
-        ApplyCurrentFilterAndSort();
+        await ApplyCurrentFilterAndSortAsync();
         SetStatus($"Deleted album '{album.Name}'.");
     }
 
@@ -378,7 +384,7 @@ public partial class MainWindow : Window
 
             if (_activeAlbumId == album.Id)
             {
-                ApplyCurrentFilterAndSort();
+                await ApplyCurrentFilterAndSortAsync();
             }
 
             SetStatus($"Added {selected.Count} photo(s) to album '{album.Name}'.");
@@ -410,7 +416,7 @@ public partial class MainWindow : Window
         SaveSettings();
         ShowAllButton.Visibility = Visibility.Collapsed;
         AlbumListBox.SelectedItem = null;
-        ApplyCurrentFilterAndSort();
+        _ = ApplyCurrentFilterAndSortAsync();
         SetStatus("Showing all scanned photos.");
     }
 
@@ -512,7 +518,7 @@ public partial class MainWindow : Window
 
         _settings.SortMode = (SortMode)SortComboBox.SelectedIndex;
         SaveSettings();
-        ApplyCurrentFilterAndSort();
+        _ = ApplyCurrentFilterAndSortAsync();
     }
 
     private void PhotoGalleryListBox_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
@@ -576,7 +582,7 @@ public partial class MainWindow : Window
         SelectedPhotoImage.Source = BuildImageSource(photo.LocalPath);
     }
 
-    private void ApplyCurrentFilterAndSort()
+    private async Task ApplyCurrentFilterAndSortAsync()
     {
         List<Photo> baseSet;
         if (_activeAlbumId is null)
@@ -589,7 +595,7 @@ public partial class MainWindow : Window
             baseSet = Photos.ToList();
         }
 
-        ReplaceVisiblePhotos(SortPhotos(baseSet));
+        await ReplaceVisiblePhotosAsync(SortPhotos(baseSet));
         SummaryTextBlock.Text = _activeAlbumId is null
             ? $"{Photos.Count} photo(s)"
             : $"{Photos.Count} photo(s) in album";
@@ -602,7 +608,7 @@ public partial class MainWindow : Window
         var filtered = _allPhotos.Where(photo => referenceMap.ContainsKey(photo.OneDriveId)).ToList();
         var missingCount = references.Count - filtered.Count;
 
-        ReplaceVisiblePhotos(SortPhotos(filtered));
+        await ReplaceVisiblePhotosAsync(SortPhotos(filtered));
         SummaryTextBlock.Text = $"{Photos.Count} photo(s) in album";
 
         var label = albumName ?? _albums.FirstOrDefault(a => a.Id == albumId)?.Name ?? albumId;
@@ -626,12 +632,19 @@ public partial class MainWindow : Window
         };
     }
 
-    private void ReplaceVisiblePhotos(List<Photo> items)
+    private async Task ReplaceVisiblePhotosAsync(List<Photo> items)
     {
         Photos.Clear();
-        foreach (var item in items)
+        const int batchSize = 200;
+        for (var index = 0; index < items.Count; index += batchSize)
         {
-            Photos.Add(item);
+            var upper = Math.Min(index + batchSize, items.Count);
+            for (var i = index; i < upper; i++)
+            {
+                Photos.Add(items[i]);
+            }
+
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         }
     }
 
@@ -812,7 +825,7 @@ public partial class MainWindow : Window
 
         if (_activeAlbumId is null)
         {
-            ApplyCurrentFilterAndSort();
+            await ApplyCurrentFilterAndSortAsync();
         }
         else
         {
@@ -824,7 +837,7 @@ public partial class MainWindow : Window
 
     private async Task UpsertScanCacheAsync(List<Photo> photos)
     {
-        var existing = await _albumDatabase.GetAllCachedPhotosAsync();
+        var existing = await _albumDatabase.GetAllCachedPhotosAsync().ConfigureAwait(false);
         var existingById = existing.ToDictionary(item => item.OneDriveId, StringComparer.OrdinalIgnoreCase);
         var currentIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -837,12 +850,12 @@ public partial class MainWindow : Window
                 continue;
             }
 
-            await _albumDatabase.UpsertCachedPhotoAsync(newCache);
+            await _albumDatabase.UpsertCachedPhotoAsync(newCache).ConfigureAwait(false);
         }
 
         foreach (var staleId in existingById.Keys.Where(id => !currentIds.Contains(id)))
         {
-            await _albumDatabase.DeleteCachedPhotoAsync(staleId);
+            await _albumDatabase.DeleteCachedPhotoAsync(staleId).ConfigureAwait(false);
         }
     }
 

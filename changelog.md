@@ -25,6 +25,10 @@
 - Switched gallery image loading to a disk thumbnail cache (`%LOCALAPPDATA%\\PhotoOneDrive\\thumb-cache`) instead of decoding original full-resolution files for list tiles.
 - Reduced list-tile decode size to keep working set lower while keeping selected-photo preview behavior unchanged.
 
+**perf: keep UI responsive during background refresh**
+- Moved scan + cache-upsert work off the UI thread so background refresh no longer repeatedly resumes heavy loops on the dispatcher.
+- Changed gallery list replacement to batched async updates with dispatcher yields to avoid long UI freezes when many photos are reloaded.
+
 **feat: repository guidance and planning artifacts**
 - Added Copilot instruction files under `.github/` and scoped instruction files.
 - Added `README.md` run/build/publish instructions and `TODO.md` for remaining implementation items.
