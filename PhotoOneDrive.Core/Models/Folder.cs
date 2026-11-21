@@ -151,4 +151,24 @@ public class CachedPhoto
     /// When this cache entry was last updated.
     /// </summary>
     public DateTime CacheTimestamp { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Metadata cache state (for Graph placeholders): pending, loaded, stale, or error.
+    /// </summary>
+    public string MetadataState { get; set; } = "pending";
+
+    /// <summary>
+    /// Last successful Graph metadata sync timestamp (UTC).
+    /// </summary>
+    public DateTime? MetadataLastSyncUtc { get; set; }
+
+    /// <summary>
+    /// Cached Graph cTag for change tracking.
+    /// </summary>
+    public string? MetadataCTag { get; set; }
+
+    /// <summary>
+    /// Optional serialized metadata payload placeholder for Graph integration.
+    /// </summary>
+    public string? MetadataJson { get; set; }
 }

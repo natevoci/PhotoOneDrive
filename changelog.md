@@ -9,6 +9,22 @@
 - Implemented local photo scanning, album persistence (SQLite), Explorer copy support, and album add/create workflows.
 - Added settings-driven folder management and gallery + albums main layout.
 
+**feat: expand MVP workflows and album gallery behavior**
+- Added album rename/delete actions and active album filtering with a "Show All Photos" reset flow.
+- Added photo detail panel, sort modes (date taken/modified/name), right-click photo actions, and drag-out support for Explorer.
+- Added export workflow with skip/overwrite/rename conflict policies and visible progress feedback.
+- Added incremental auto-refresh via `FileSystemWatcher` coordination and persisted UI state for settings + last selected album.
+
+**feat: startup scan cache with Graph-metadata placeholders**
+- Added persisted photo scan cache loading on startup so the gallery can render immediately before background refresh completes.
+- Wired scan refresh to upsert cache entries and prune stale entries after each rescan.
+- Extended cache schema and models with metadata placeholder fields (`metadata_state`, last sync, cTag, serialized payload) to prepare for Graph tag/people enrichment.
+
+**perf: reduce gallery memory footprint with virtualization and thumbnails**
+- Replaced non-virtualized `WrapPanel` gallery rendering with a virtualized/recycling list so only visible rows are realized.
+- Switched gallery image loading to a disk thumbnail cache (`%LOCALAPPDATA%\\PhotoOneDrive\\thumb-cache`) instead of decoding original full-resolution files for list tiles.
+- Reduced list-tile decode size to keep working set lower while keeping selected-photo preview behavior unchanged.
+
 **feat: repository guidance and planning artifacts**
 - Added Copilot instruction files under `.github/` and scoped instruction files.
 - Added `README.md` run/build/publish instructions and `TODO.md` for remaining implementation items.

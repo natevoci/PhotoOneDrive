@@ -11,13 +11,21 @@ public partial class SettingsWindow : Window
     public bool Saved { get; private set; }
     public string RootPath => RootPathTextBox.Text.Trim();
     public List<string> IncludedFolders => _folders.ToList();
+    public SortMode SortMode => (SortMode)Math.Clamp(SortModeComboBox.SelectedIndex, 0, 2);
+    public ExportConflictPolicy ExportConflictPolicy => (ExportConflictPolicy)Math.Clamp(ExportPolicyComboBox.SelectedIndex, 0, 2);
+    public int MetadataRefreshDays => int.TryParse(MetadataDaysTextBox.Text, out var days) && days > 0 ? days : 7;
+    public bool EnableAutoWatcher => AutoWatcherCheckBox.IsChecked == true;
 
-    public SettingsWindow(string rootPath, IEnumerable<string> folders)
+    public SettingsWindow(string rootPath, IEnumerable<string> folders, SortMode sortMode, ExportConflictPolicy exportConflictPolicy, int metadataRefreshDays, bool enableAutoWatcher)
     {
         InitializeComponent();
         RootPathTextBox.Text = rootPath;
         _folders = new ObservableCollection<string>(folders.Distinct(StringComparer.OrdinalIgnoreCase));
         FoldersListBox.ItemsSource = _folders;
+        SortModeComboBox.SelectedIndex = Math.Clamp((int)sortMode, 0, 2);
+        ExportPolicyComboBox.SelectedIndex = Math.Clamp((int)exportConflictPolicy, 0, 2);
+        MetadataDaysTextBox.Text = Math.Max(1, metadataRefreshDays).ToString();
+        AutoWatcherCheckBox.IsChecked = enableAutoWatcher;
     }
 
     private void BrowseRoot_Click(object sender, RoutedEventArgs e)
@@ -75,6 +83,12 @@ public partial class SettingsWindow : Window
         if (string.IsNullOrWhiteSpace(RootPath))
         {
             System.Windows.MessageBox.Show(this, "Root path is required.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!int.TryParse(MetadataDaysTextBox.Text, out var metadataDays) || metadataDays <= 0)
+        {
+            System.Windows.MessageBox.Show(this, "Metadata days must be a positive number.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 

@@ -6,6 +6,21 @@ namespace PhotoOneDrive.Core.Models;
 public class PhotoMetadata
 {
     /// <summary>
+    /// Whether Graph-enriched metadata has been loaded and merged.
+    /// </summary>
+    public bool IsGraphMetadataLoaded { get; set; }
+
+    /// <summary>
+    /// Last successful Graph metadata refresh timestamp (UTC).
+    /// </summary>
+    public DateTime? GraphMetadataLastRefreshedUtc { get; set; }
+
+    /// <summary>
+    /// Metadata source marker, used as a placeholder before Graph integration.
+    /// </summary>
+    public string? GraphMetadataSource { get; set; }
+
+    /// <summary>
     /// Auto-detected tags from OneDrive photo analysis.
     /// </summary>
     public List<Tag> Tags { get; set; } = [];

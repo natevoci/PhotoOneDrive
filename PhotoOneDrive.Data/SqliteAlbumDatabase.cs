@@ -39,6 +39,9 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
                 using var command = new SQLiteCommand(statement, _connection);
                 await command.ExecuteNonQueryAsync().ConfigureAwait(false);
             }
+
+            await EnsurePhotoCacheColumnsAsync().ConfigureAwait(false);
+            await UpdateSchemaVersionAsync(AlbumDatabaseSchema.SchemaVersion).ConfigureAwait(false);
         }
         finally
         {
@@ -355,7 +358,7 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
     public async Task<List<CachedPhoto>> GetAllCachedPhotosAsync()
     {
         const string sql = """
-            SELECT onedrive_id, local_path, file_name, file_size, sha256_hash, last_modified_date_time, date_taken, is_shared, cache_timestamp
+            SELECT onedrive_id, local_path, file_name, file_size, sha256_hash, last_modified_date_time, date_taken, is_shared, cache_timestamp, metadata_state, metadata_last_sync_utc, metadata_ctag, metadata_json
             FROM photo_cache
             ORDER BY cache_timestamp DESC;
             """;
@@ -367,7 +370,7 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
     public async Task<CachedPhoto?> GetCachedPhotoAsync(string oneDriveId)
     {
         const string sql = """
-            SELECT onedrive_id, local_path, file_name, file_size, sha256_hash, last_modified_date_time, date_taken, is_shared, cache_timestamp
+            SELECT onedrive_id, local_path, file_name, file_size, sha256_hash, last_modified_date_time, date_taken, is_shared, cache_timestamp, metadata_state, metadata_last_sync_utc, metadata_ctag, metadata_json
             FROM photo_cache
             WHERE onedrive_id = @oneDriveId
             LIMIT 1;
@@ -380,7 +383,7 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
     public async Task<List<CachedPhoto>> GetCachedPhotosByPathAsync(string localPath)
     {
         const string sql = """
-            SELECT onedrive_id, local_path, file_name, file_size, sha256_hash, last_modified_date_time, date_taken, is_shared, cache_timestamp
+            SELECT onedrive_id, local_path, file_name, file_size, sha256_hash, last_modified_date_time, date_taken, is_shared, cache_timestamp, metadata_state, metadata_last_sync_utc, metadata_ctag, metadata_json
             FROM photo_cache
             WHERE local_path = @localPath;
             """;
@@ -392,8 +395,8 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
     public Task UpsertCachedPhotoAsync(CachedPhoto photo)
     {
         const string sql = """
-            INSERT INTO photo_cache(onedrive_id, local_path, file_name, file_size, sha256_hash, last_modified_date_time, date_taken, is_shared, cache_timestamp)
-            VALUES(@oneDriveId, @localPath, @fileName, @fileSize, @sha256Hash, @lastModifiedDateTime, @dateTaken, @isShared, @cacheTimestamp)
+            INSERT INTO photo_cache(onedrive_id, local_path, file_name, file_size, sha256_hash, last_modified_date_time, date_taken, is_shared, cache_timestamp, metadata_state, metadata_last_sync_utc, metadata_ctag, metadata_json)
+            VALUES(@oneDriveId, @localPath, @fileName, @fileSize, @sha256Hash, @lastModifiedDateTime, @dateTaken, @isShared, @cacheTimestamp, @metadataState, @metadataLastSyncUtc, @metadataCTag, @metadataJson)
             ON CONFLICT(onedrive_id) DO UPDATE SET
                 local_path = excluded.local_path,
                 file_name = excluded.file_name,
@@ -402,7 +405,11 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
                 last_modified_date_time = excluded.last_modified_date_time,
                 date_taken = excluded.date_taken,
                 is_shared = excluded.is_shared,
-                cache_timestamp = excluded.cache_timestamp;
+                cache_timestamp = excluded.cache_timestamp,
+                metadata_state = excluded.metadata_state,
+                metadata_last_sync_utc = excluded.metadata_last_sync_utc,
+                metadata_ctag = excluded.metadata_ctag,
+                metadata_json = excluded.metadata_json;
             """;
 
         return ExecuteNonQueryAsync(sql, cmd =>
@@ -416,6 +423,10 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
             cmd.Parameters.AddWithValue("@dateTaken", DbValue(photo.DateTaken?.ToString("O")));
             cmd.Parameters.AddWithValue("@isShared", photo.IsShared ? 1 : 0);
             cmd.Parameters.AddWithValue("@cacheTimestamp", photo.CacheTimestamp.ToString("O"));
+            cmd.Parameters.AddWithValue("@metadataState", string.IsNullOrWhiteSpace(photo.MetadataState) ? "pending" : photo.MetadataState);
+            cmd.Parameters.AddWithValue("@metadataLastSyncUtc", DbValue(photo.MetadataLastSyncUtc?.ToString("O")));
+            cmd.Parameters.AddWithValue("@metadataCTag", DbValue(photo.MetadataCTag));
+            cmd.Parameters.AddWithValue("@metadataJson", DbValue(photo.MetadataJson));
         });
     }
 
@@ -600,7 +611,11 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
         LastModifiedDateTime = DateTime.Parse(reader.GetString(5)),
         DateTaken = reader.IsDBNull(6) ? null : DateTime.Parse(reader.GetString(6)),
         IsShared = reader.GetInt32(7) == 1,
-        CacheTimestamp = DateTime.Parse(reader.GetString(8))
+        CacheTimestamp = DateTime.Parse(reader.GetString(8)),
+        MetadataState = reader.IsDBNull(9) ? "pending" : reader.GetString(9),
+        MetadataLastSyncUtc = reader.IsDBNull(10) ? null : DateTime.Parse(reader.GetString(10)),
+        MetadataCTag = reader.IsDBNull(11) ? null : reader.GetString(11),
+        MetadataJson = reader.IsDBNull(12) ? null : reader.GetString(12)
     };
 
     private static SyncLogEntry ReadSyncLogEntry(DbDataReader reader) => new()
@@ -614,4 +629,48 @@ public sealed class SqliteAlbumDatabase : IAlbumDatabase
         DataSnapshot = reader.IsDBNull(6) ? null : reader.GetString(6),
         IsApplied = reader.GetInt32(7) == 1
     };
+
+    private async Task EnsurePhotoCacheColumnsAsync()
+    {
+        var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var pragma = new SQLiteCommand("PRAGMA table_info(photo_cache);", _connection);
+        using var reader = await pragma.ExecuteReaderAsync().ConfigureAwait(false);
+        while (await reader.ReadAsync().ConfigureAwait(false))
+        {
+            if (!reader.IsDBNull(1))
+            {
+                existingColumns.Add(reader.GetString(1));
+            }
+        }
+
+        await EnsureColumnAsync(existingColumns, "metadata_state", "TEXT NOT NULL DEFAULT 'pending'").ConfigureAwait(false);
+        await EnsureColumnAsync(existingColumns, "metadata_last_sync_utc", "TEXT").ConfigureAwait(false);
+        await EnsureColumnAsync(existingColumns, "metadata_ctag", "TEXT").ConfigureAwait(false);
+        await EnsureColumnAsync(existingColumns, "metadata_json", "TEXT").ConfigureAwait(false);
+    }
+
+    private async Task EnsureColumnAsync(HashSet<string> existingColumns, string columnName, string definition)
+    {
+        if (existingColumns.Contains(columnName))
+        {
+            return;
+        }
+
+        using var alter = new SQLiteCommand($"ALTER TABLE photo_cache ADD COLUMN {columnName} {definition};", _connection);
+        await alter.ExecuteNonQueryAsync().ConfigureAwait(false);
+        existingColumns.Add(columnName);
+    }
+
+    private async Task UpdateSchemaVersionAsync(string version)
+    {
+        using var command = new SQLiteCommand("""
+            INSERT INTO database_metadata (key, value, last_updated)
+            VALUES ('schema_version', @version, datetime('now'))
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                last_updated = excluded.last_updated;
+            """, _connection);
+        command.Parameters.AddWithValue("@version", version);
+        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Data;
 using System.Windows.Media.Imaging;
+using PhotoOneDrive.WinUI.Services;
 
 namespace PhotoOneDrive.WinUI;
 
@@ -16,11 +17,17 @@ public sealed class PathToImageConverter : IValueConverter
 
         try
         {
+            var thumbnailPath = ThumbnailCacheService.GetOrCreateThumbnailPath(path, 320);
+            if (string.IsNullOrWhiteSpace(thumbnailPath) || !File.Exists(thumbnailPath))
+            {
+                return null;
+            }
+
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = 360;
-            bitmap.UriSource = new Uri(path, UriKind.Absolute);
+            bitmap.DecodePixelWidth = 220;
+            bitmap.UriSource = new Uri(thumbnailPath, UriKind.Absolute);
             bitmap.EndInit();
             bitmap.Freeze();
             return bitmap;

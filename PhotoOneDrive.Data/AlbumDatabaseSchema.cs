@@ -8,7 +8,7 @@ public static class AlbumDatabaseSchema
     /// <summary>
     /// Database schema version. Increment when making breaking changes.
     /// </summary>
-    public const string SchemaVersion = "1.0";
+    public const string SchemaVersion = "1.1";
 
     /// <summary>
     /// Gets all CREATE TABLE statements for initializing the database.
@@ -79,7 +79,11 @@ CREATE TABLE IF NOT EXISTS photo_cache (
     last_modified_date_time TEXT NOT NULL,
     date_taken TEXT,
     is_shared INTEGER DEFAULT 0,
-    cache_timestamp TEXT NOT NULL
+    cache_timestamp TEXT NOT NULL,
+    metadata_state TEXT NOT NULL DEFAULT 'pending',
+    metadata_last_sync_utc TEXT,
+    metadata_ctag TEXT,
+    metadata_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_photo_cache_local_path ON photo_cache(local_path);
 CREATE INDEX IF NOT EXISTS idx_photo_cache_date_taken ON photo_cache(date_taken);

@@ -18,22 +18,22 @@ This list tracks the **remaining** items from the implementation plan after the 
 
 ## 3) Gallery and Navigation Enhancements
 
-- [ ] Add proper virtualized thumbnail pipeline/cache (current converter is MVP-only).
-- [ ] Add single-photo detail pane/view with metadata.
+- [x] Add proper virtualized thumbnail pipeline/cache (current converter is MVP-only).
+- [x] Add single-photo detail pane/view with metadata.
 - [ ] Add next/previous navigation, zoom, and slideshow.
-- [ ] Add sort options (date taken, date modified, name).
+- [x] Add sort options (date taken, date modified, name).
 
 ## 4) Album System Completion
 
-- [ ] Add album rename/delete/move operations.
+- [x] Add album rename/delete/move operations.
 - [ ] Add album folder hierarchy management UI.
-- [ ] Show selected album contents as active gallery filter.
+- [x] Show selected album contents as active gallery filter.
 - [ ] Add broken-link validation and relink flow for moved/deleted files.
 
 ## 5) Explorer Interop
 
-- [ ] Implement drag-and-drop from app to Explorer.
-- [ ] Add context menus for photo actions (copy/open/add-to-album/etc.).
+- [x] Implement drag-and-drop from app to Explorer.
+- [x] Add context menus for photo actions (copy/open/add-to-album/etc.).
 - [ ] Add optional cut/move semantics where appropriate.
 
 ## 6) Sharing and Multi-user
@@ -45,14 +45,15 @@ This list tracks the **remaining** items from the implementation plan after the 
 
 ## 7) Import / Export
 
-- [ ] Implement export selected album/photos to destination folder.
-- [ ] Add duplicate filename conflict handling policy (skip/rename/overwrite).
-- [ ] Add progress UI for large exports.
+- [x] Implement export selected album/photos to destination folder.
+- [x] Add duplicate filename conflict handling policy (skip/rename/overwrite).
+- [x] Add progress UI for large exports.
 
 ## 8) File Watching and Reliability
 
-- [ ] Add FileSystemWatcher-based incremental updates.
-- [ ] Add manual full re-scan command (in addition to current scan action).
+- [x] Add persisted scan cache to avoid full-scan startup delay.
+- [x] Add FileSystemWatcher-based incremental updates.
+- [x] Add manual full re-scan command (in addition to current scan action).
 - [ ] Add resilience for inaccessible paths/network/offline states.
 - [ ] Add structured logging and error telemetry hooks.
 
@@ -60,7 +61,7 @@ This list tracks the **remaining** items from the implementation plan after the 
 
 - [ ] Expand settings (thumbnail size, cache limits, default sort, metadata refresh age).
 - [ ] Improve visual design to more closely match mood-board styling.
-- [ ] Add startup state restoration (last album/filter/selection).
+- [x] Add startup state restoration (last album/filter/selection).
 - [ ] Add first-run onboarding for folder selection/authentication.
 
 ## 10) Packaging, Tests, and Release
