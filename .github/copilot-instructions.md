@@ -30,10 +30,38 @@ PhotoOneDrive.sln
 
 ### Current Technology
 
-- C# / .NET 9
-- WinUI 3 (Windows App SDK)
+- C# / .NET 8
+- WPF desktop shell (project name remains `PhotoOneDrive.WinUI`)
 - SQLite (`System.Data.SQLite`)
 - CommunityToolkit.Mvvm available in the app project (but keep architecture explicit and simple)
+
+---
+
+## Changelog Maintenance
+
+**After every code change, update `changelog.md`.**
+
+- Add an entry under the current date (`YYYY-MM-DD`) at the top of the **Feature History** section.
+- Use format: `**feat/fix/refactor: Short description**` and include concise bullet details.
+- Do not skip this step; changelog maintenance is required work.
+
+---
+
+## Self-Improving Instructions
+
+When follow-up feedback contains phrases like:
+- "you forgot to …"
+- "always do …" / "always use …"
+- "never do …" / "never use …"
+- "remember to …"
+- "make sure you …"
+
+Treat it as a durable lesson. After applying the correction:
+1. Identify the most relevant `.github/instructions/*.instructions.md` file.
+2. Add a concise rule/note so the mistake is not repeated.
+3. If no scoped file fits, add the rule to this root instructions file.
+
+Keep instructions concise and maintainable; prefer references to real source files over large embedded examples.
 
 ---
 
@@ -64,8 +92,8 @@ PhotoOneDrive.sln
 
 ## Build and Validation
 
-- Validate `PhotoOneDrive.Core` and `PhotoOneDrive.Data` with `dotnet build`.
-- WinUI CLI build may fail without full Windows XAML toolchain; avoid changing architecture to work around missing local tooling.
+- Validate `PhotoOneDrive.Core`, `PhotoOneDrive.Data`, and desktop UI project with `dotnet build`.
+- Keep build/run/publish guidance in `README.md` aligned with the current project stack.
 
 ---
 
