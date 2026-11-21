@@ -1,0 +1,43 @@
+# Build output
+bin/
+obj/
+
+# User-specific IDE files
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider / ReSharper
+.idea/
+_ReSharper*/
+*.DotSettings.user
+
+# VS Code
+.vscode/
+
+# Test and coverage output
+TestResults/
+*.coverage
+*.coveragexml
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+
+# Logs and temp files
+*.log
+*.tmp
+*.temp
+
+# Runtime/local data produced by the app
+*.db
+*.db-shm
+*.db-wal
+.photo-onedrive/
+
+# OS files
+Thumbs.db
+Desktop.ini
