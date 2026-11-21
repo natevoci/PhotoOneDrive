@@ -32,6 +32,7 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock Text="Included Folders" FontWeight="SemiBold" />
             <ListBox x:Name="FoldersListBox" Grid.Row="1" Margin="0,8,0,8" SelectionMode="Extended" />
@@ -65,6 +66,26 @@
 
                 <TextBlock Grid.Column="4" Text="Metadata days" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBox x:Name="MetadataDaysTextBox" Grid.Column="5" />
+            </Grid>
+
+            <Grid Grid.Row="4" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Text="Thumb size" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox x:Name="ThumbnailSizeTextBox" Grid.Column="1" Margin="0,0,14,0" />
+
+                <TextBlock Grid.Column="2" Text="Thumb cache files" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox x:Name="ThumbnailCacheLimitTextBox" Grid.Column="3" Margin="0,0,14,0" />
+
+                <TextBlock Grid.Column="4" Text="Azure app client id" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox x:Name="GraphClientIdTextBox" Grid.Column="5" />
             </Grid>
         </Grid>
 

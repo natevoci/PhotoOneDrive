@@ -35,9 +35,12 @@
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,10">
             <Button Content="Copy Selected to Explorer (Ctrl+C)" Margin="0,0,8,0" Padding="10,6" Click="CopySelected_Click" />
+            <Button Content="Move Selected..." Margin="0,0,8,0" Padding="10,6" Click="MoveSelected_Click" />
             <Button Content="Open Selected Photo" Margin="0,0,8,0" Padding="10,6" Click="OpenSelected_Click" />
             <Button Content="Add Selected to Album" Margin="0,0,8,0" Padding="10,6" Click="AddSelectedToAlbum_Click" />
             <Button Content="Export..." Margin="0,0,8,0" Padding="10,6" Click="Export_Click" />
+            <Button Content="Validate Album Links" Margin="0,0,8,0" Padding="10,6" Click="ValidateAlbumLinks_Click" />
+            <Button Content="Relink Missing" Margin="0,0,8,0" Padding="10,6" Click="RelinkBrokenLinks_Click" />
             <Button x:Name="ShowAllButton" Content="Show All Photos" Margin="0,0,8,0" Padding="10,6" Click="ShowAllPhotos_Click" Visibility="Collapsed" />
             <TextBlock Text="Sort:" VerticalAlignment="Center" Margin="8,0,4,0" />
             <ComboBox x:Name="SortComboBox" Width="150" VerticalAlignment="Center" SelectionChanged="SortComboBox_SelectionChanged">
@@ -65,7 +68,8 @@
 
                     <TextBlock Text="Albums" FontWeight="SemiBold" FontSize="16" />
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,10">
-                        <TextBox x:Name="NewAlbumNameTextBox" Width="170" Margin="0,0,8,0" />
+                        <TextBox x:Name="NewAlbumNameTextBox" Width="120" Margin="0,0,8,0" />
+                        <ComboBox x:Name="AlbumFolderComboBox" Width="95" Margin="0,0,8,0" DisplayMemberPath="Name" SelectedValuePath="Id" />
                         <Button Content="Create" Margin="0,0,8,0" Padding="10,6" Click="CreateAlbum_Click" />
                         <Button Content="Refresh" Padding="10,6" Click="RefreshAlbums_Click" />
                     </StackPanel>
@@ -73,14 +77,22 @@
                     <Grid Grid.Row="2">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button Content="New Folder" Margin="0,0,8,0" Padding="8,4" Click="CreateAlbumFolder_Click" />
+                            <Button Content="Rename Folder" Margin="0,0,8,0" Padding="8,4" Click="RenameAlbumFolder_Click" />
+                            <Button Content="Delete Folder" Padding="8,4" Click="DeleteAlbumFolder_Click" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+                            <ComboBox x:Name="AlbumFolderFilterComboBox" Width="155" Margin="0,0,8,0" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="AlbumFolderFilterComboBox_SelectionChanged" />
                             <Button Content="Rename" Margin="0,0,8,0" Padding="8,4" Click="RenameAlbum_Click" />
                             <Button Content="Delete" Padding="8,4" Click="DeleteAlbum_Click" />
+                            <Button Content="Move Album" Margin="8,0,0,0" Padding="8,4" Click="MoveAlbumToFolder_Click" />
                         </StackPanel>
                         <ListBox x:Name="AlbumListBox"
-                                 Grid.Row="1"
+                                 Grid.Row="2"
                                  DisplayMemberPath="Name"
                                  SelectionChanged="AlbumListBox_SelectionChanged" />
                     </Grid>
@@ -157,12 +169,24 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Photo Details" FontWeight="SemiBold" FontSize="16" />
-                    <Image x:Name="SelectedPhotoImage" Grid.Row="1" Height="190" Stretch="Uniform" Margin="0,10,0,10" />
-                    <TextBlock x:Name="SelectedPhotoNameText" Grid.Row="2" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock x:Name="SelectedPhotoMetaText" Grid.Row="3" TextWrapping="Wrap" Opacity="0.75" />
+                    <Image x:Name="SelectedPhotoImage" Grid.Row="1" Height="190" Stretch="Uniform" Margin="0,10,0,10" RenderTransformOrigin="0.5,0.5">
+                        <Image.RenderTransform>
+                            <ScaleTransform x:Name="DetailImageScaleTransform" ScaleX="1" ScaleY="1" />
+                        </Image.RenderTransform>
+                    </Image>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="Prev" Margin="0,0,8,0" Padding="8,4" Click="PrevPhoto_Click" />
+                        <Button Content="Next" Margin="0,0,8,0" Padding="8,4" Click="NextPhoto_Click" />
+                        <Button x:Name="SlideshowToggleButton" Content="Start Slideshow" Margin="0,0,8,0" Padding="8,4" Click="SlideshowToggle_Click" />
+                        <TextBlock Text="Zoom" VerticalAlignment="Center" Margin="8,0,8,0" />
+                        <Slider x:Name="ZoomSlider" Width="120" Minimum="0.5" Maximum="3" Value="1" SmallChange="0.1" ValueChanged="ZoomSlider_ValueChanged" />
+                    </StackPanel>
+                    <TextBlock x:Name="SelectedPhotoNameText" Grid.Row="3" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SelectedPhotoMetaText" Grid.Row="4" TextWrapping="Wrap" Opacity="0.75" />
                 </Grid>
             </Border>
         </Grid>

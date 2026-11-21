@@ -15,8 +15,20 @@ public partial class SettingsWindow : Window
     public ExportConflictPolicy ExportConflictPolicy => (ExportConflictPolicy)Math.Clamp(ExportPolicyComboBox.SelectedIndex, 0, 2);
     public int MetadataRefreshDays => int.TryParse(MetadataDaysTextBox.Text, out var days) && days > 0 ? days : 7;
     public bool EnableAutoWatcher => AutoWatcherCheckBox.IsChecked == true;
+    public int ThumbnailSize => int.TryParse(ThumbnailSizeTextBox.Text, out var size) ? Math.Clamp(size, 96, 640) : 320;
+    public int ThumbnailCacheLimit => int.TryParse(ThumbnailCacheLimitTextBox.Text, out var count) ? Math.Clamp(count, 500, 100000) : 15000;
+    public string GraphClientId => GraphClientIdTextBox.Text.Trim();
 
-    public SettingsWindow(string rootPath, IEnumerable<string> folders, SortMode sortMode, ExportConflictPolicy exportConflictPolicy, int metadataRefreshDays, bool enableAutoWatcher)
+    public SettingsWindow(
+        string rootPath,
+        IEnumerable<string> folders,
+        SortMode sortMode,
+        ExportConflictPolicy exportConflictPolicy,
+        int metadataRefreshDays,
+        bool enableAutoWatcher,
+        int thumbnailSize,
+        int thumbnailCacheLimit,
+        string graphClientId)
     {
         InitializeComponent();
         RootPathTextBox.Text = rootPath;
@@ -26,6 +38,9 @@ public partial class SettingsWindow : Window
         ExportPolicyComboBox.SelectedIndex = Math.Clamp((int)exportConflictPolicy, 0, 2);
         MetadataDaysTextBox.Text = Math.Max(1, metadataRefreshDays).ToString();
         AutoWatcherCheckBox.IsChecked = enableAutoWatcher;
+        ThumbnailSizeTextBox.Text = Math.Clamp(thumbnailSize, 96, 640).ToString();
+        ThumbnailCacheLimitTextBox.Text = Math.Clamp(thumbnailCacheLimit, 500, 100000).ToString();
+        GraphClientIdTextBox.Text = graphClientId;
     }
 
     private void BrowseRoot_Click(object sender, RoutedEventArgs e)
@@ -89,6 +104,18 @@ public partial class SettingsWindow : Window
         if (!int.TryParse(MetadataDaysTextBox.Text, out var metadataDays) || metadataDays <= 0)
         {
             System.Windows.MessageBox.Show(this, "Metadata days must be a positive number.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!int.TryParse(ThumbnailSizeTextBox.Text, out var thumbnailSize) || thumbnailSize < 96 || thumbnailSize > 640)
+        {
+            System.Windows.MessageBox.Show(this, "Thumbnail size must be between 96 and 640.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!int.TryParse(ThumbnailCacheLimitTextBox.Text, out var cacheLimit) || cacheLimit < 500)
+        {
+            System.Windows.MessageBox.Show(this, "Thumbnail cache files must be at least 500.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 

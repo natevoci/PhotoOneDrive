@@ -10,10 +10,14 @@ Windows desktop app prototype that combines:
 - Scan one or more selected folder filters for photos (recursive).
 - Manage root and included folders in a **Settings** dialog.
 - Display discovered photos in a multi-select **gallery view**.
+- Navigate selected photos with detail-panel **previous/next**, **zoom**, and **slideshow** controls.
 - Copy selected photos to clipboard in Explorer-compatible file format (`Ctrl+C`), then paste in File Explorer.
+- Move selected photos to another folder from inside the app.
 - Create albums in a local/shared SQLite database.
 - Add selected photos to selected album (virtual references, no file copy).
 - Show albums list in the main form.
+- Organize albums into folder hierarchy and filter by album folder.
+- Validate and relink broken album photo references.
 
 ## Current scope
 
@@ -23,13 +27,12 @@ Implemented now:
 
 Planned next (not complete in this MVP):
 - OneDrive OAuth login + Microsoft Graph metadata (tags/people/location).
-- Drag-and-drop out to Explorer.
-- Rich thumbnails and OneDrive ID reconciliation against Graph.
+- OneDrive ID reconciliation against Graph.
 
 ## Run prerequisites
 
 - Windows 11
-- .NET SDK 9.0.x
+- .NET SDK 8.0.x
 - Visual Studio 2022 (or VS Code) with .NET desktop tooling
 - VS Code (optional) with C# Dev Kit extension for editing/debugging C#
 
@@ -90,6 +93,17 @@ From repository root:
 - **Publish desktop app project**:
   - `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -c Release -r win-x64 --self-contained true`
   - Output is under: `PhotoOneDrive.WinUI\bin\Release\net8.0-windows\win-x64\publish\`
+  - Or use publish profile: `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -p:PublishProfile=FolderProfile`
+
+## Release process
+
+1. Keep `changelog.md` updated with each meaningful feature or fix.
+2. Run validation:
+   - `dotnet build PhotoOneDrive.sln -v minimal`
+   - `dotnet test PhotoOneDrive.Tests\PhotoOneDrive.Tests.csproj -v minimal`
+3. Publish with:
+   - `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -p:PublishProfile=FolderProfile`
+4. Create release notes from the latest `changelog.md` entries.
 
 ## Notes
 

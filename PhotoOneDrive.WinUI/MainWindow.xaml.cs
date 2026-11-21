@@ -24,7 +24,9 @@ public partial class MainWindow : Window
 
     private readonly string _settingsPath;
     private readonly ObservableCollection<Album> _albums = [];
+    private readonly ObservableCollection<AlbumFolderOption> _albumFolders = [];
     private readonly List<Photo> _allPhotos = [];
+    private readonly System.Windows.Threading.DispatcherTimer _slideshowTimer = new();
 
     public ObservableCollection<Photo> Photos { get; } = [];
 
@@ -33,6 +35,7 @@ public partial class MainWindow : Window
     private string? _activeAlbumId;
     private System.Windows.Point _dragStartPoint;
     private bool _isDragging;
+    private bool _isFirstRun;
 
     public MainWindow()
     {
@@ -46,10 +49,14 @@ public partial class MainWindow : Window
 
         _albumDatabase = new SqliteAlbumDatabase(BuildDatabasePath());
         AlbumListBox.ItemsSource = _albums;
+        AlbumFolderComboBox.ItemsSource = _albumFolders;
+        AlbumFolderFilterComboBox.ItemsSource = _albumFolders;
 
         SortComboBox.SelectedIndex = Math.Clamp((int)_settings.SortMode, 0, 2);
         PhotoGalleryListBox.SelectionChanged += PhotoGalleryListBox_SelectionChanged;
         _fileWatcher.Changed += FileWatcher_Changed;
+        _slideshowTimer.Interval = TimeSpan.FromSeconds(4);
+        _slideshowTimer.Tick += (_, _) => MoveSelection(1);
 
         _ = InitializeAsync();
     }
@@ -61,7 +68,26 @@ public partial class MainWindow : Window
         try
         {
             await _albumDatabase.InitializeAsync();
+            await RefreshAlbumFoldersAsync();
             await RefreshAlbumsAsync();
+            ThumbnailCacheService.Configure(_settings.ThumbnailSize, _settings.ThumbnailCacheLimit);
+
+            if (_isFirstRun)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    var intro = System.Windows.MessageBox.Show(this,
+                        "Welcome to Photo OneDrive. Configure folders and authentication now?",
+                        "First Run Setup",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    if (intro == MessageBoxResult.Yes)
+                    {
+                        OpenSettings_Click(this, new RoutedEventArgs());
+                    }
+                });
+            }
+
             var loadedFromCache = await TryLoadFromCacheAsync();
             UpdateWatcher();
 
@@ -86,12 +112,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLogger.Error("Initialization failed.", ex);
             SetStatus($"Initialization failed: {ex.Message}");
         }
     }
 
     private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        _slideshowTimer.Stop();
         _fileWatcher.Dispose();
         await _albumDatabase.CloseAsync();
     }
@@ -120,7 +148,10 @@ public partial class MainWindow : Window
             _settings.SortMode,
             _settings.ExportConflictPolicy,
             _settings.MetadataRefreshDays,
-            _settings.EnableAutoWatcher)
+            _settings.EnableAutoWatcher,
+            _settings.ThumbnailSize,
+            _settings.ThumbnailCacheLimit,
+            _settings.GraphClientId)
         {
             Owner = this
         };
@@ -136,8 +167,12 @@ public partial class MainWindow : Window
         _settings.ExportConflictPolicy = dialog.ExportConflictPolicy;
         _settings.MetadataRefreshDays = dialog.MetadataRefreshDays;
         _settings.EnableAutoWatcher = dialog.EnableAutoWatcher;
+        _settings.ThumbnailSize = dialog.ThumbnailSize;
+        _settings.ThumbnailCacheLimit = dialog.ThumbnailCacheLimit;
+        _settings.GraphClientId = dialog.GraphClientId;
         _settings.LastSelectedAlbumId = _activeAlbumId;
 
+        ThumbnailCacheService.Configure(_settings.ThumbnailSize, _settings.ThumbnailCacheLimit);
         SortComboBox.SelectedIndex = Math.Clamp((int)_settings.SortMode, 0, 2);
         SaveSettings();
         SetStatus("Settings saved.");
@@ -197,6 +232,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLogger.Error("Scan failed.", ex);
             SetStatus($"Scan failed: {ex.Message}");
         }
         finally
@@ -223,8 +259,61 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLogger.Error("Copy selected failed.", ex);
             SetStatus($"Copy failed: {ex.Message}");
         }
+    }
+
+    private async void MoveSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var selectedPhotos = PhotoGalleryListBox.SelectedItems.Cast<Photo>().ToList();
+        if (selectedPhotos.Count == 0)
+        {
+            SetStatus("Select photos to move.");
+            return;
+        }
+
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "Select destination folder for move",
+            UseDescriptionForTitle = true
+        };
+
+        if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        {
+            return;
+        }
+
+        var moved = 0;
+        var skipped = 0;
+        foreach (var photo in selectedPhotos)
+        {
+            try
+            {
+                if (!File.Exists(photo.LocalPath))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                var destination = Path.Combine(dialog.SelectedPath, Path.GetFileName(photo.LocalPath));
+                if (File.Exists(destination))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                File.Move(photo.LocalPath, destination);
+                moved++;
+            }
+            catch
+            {
+                skipped++;
+            }
+        }
+
+        SetStatus($"Move complete. Moved: {moved}, skipped: {skipped}.");
+        await ScanAsync(backgroundRefresh: true);
     }
 
     private void OpenSelected_Click(object sender, RoutedEventArgs e)
@@ -249,6 +338,65 @@ public partial class MainWindow : Window
         SetStatus($"Opened: {photo.FileName}");
     }
 
+    private void PrevPhoto_Click(object sender, RoutedEventArgs e)
+    {
+        MoveSelection(-1);
+    }
+
+    private void NextPhoto_Click(object sender, RoutedEventArgs e)
+    {
+        MoveSelection(1);
+    }
+
+    private void SlideshowToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_slideshowTimer.IsEnabled)
+        {
+            _slideshowTimer.Stop();
+            SlideshowToggleButton.Content = "Start Slideshow";
+            SetStatus("Slideshow stopped.");
+        }
+        else
+        {
+            _slideshowTimer.Start();
+            SlideshowToggleButton.Content = "Stop Slideshow";
+            SetStatus("Slideshow started.");
+        }
+    }
+
+    private void ZoomSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        DetailImageScaleTransform.ScaleX = e.NewValue;
+        DetailImageScaleTransform.ScaleY = e.NewValue;
+    }
+
+    private void MoveSelection(int delta)
+    {
+        if (Photos.Count == 0)
+        {
+            return;
+        }
+
+        var current = PhotoGalleryListBox.SelectedIndex;
+        if (current < 0)
+        {
+            current = 0;
+        }
+
+        var next = current + delta;
+        if (next >= Photos.Count)
+        {
+            next = 0;
+        }
+        else if (next < 0)
+        {
+            next = Photos.Count - 1;
+        }
+
+        PhotoGalleryListBox.SelectedIndex = next;
+        PhotoGalleryListBox.ScrollIntoView(PhotoGalleryListBox.SelectedItem);
+    }
+
     private async void CreateAlbum_Click(object sender, RoutedEventArgs e)
     {
         var name = NewAlbumNameTextBox.Text?.Trim();
@@ -261,6 +409,7 @@ public partial class MainWindow : Window
         var album = new Album
         {
             Name = name,
+            ParentId = AlbumFolderComboBox.SelectedValue as string,
             CreatedBy = Environment.UserName,
             CreatedDate = DateTime.UtcNow,
             LastModifiedDate = DateTime.UtcNow,
@@ -277,6 +426,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLogger.Error("Create album failed.", ex);
             SetStatus($"Create album failed: {ex.Message}");
         }
     }
@@ -289,6 +439,12 @@ public partial class MainWindow : Window
     private async Task RefreshAlbumsAsync()
     {
         var albums = await _albumDatabase.GetAllAlbumsAsync();
+        var folderFilterId = AlbumFolderFilterComboBox.SelectedValue as string;
+        if (!string.IsNullOrWhiteSpace(folderFilterId))
+        {
+            albums = albums.Where(a => string.Equals(a.ParentId, folderFilterId, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
         _albums.Clear();
         foreach (var album in albums.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase))
         {
@@ -299,6 +455,162 @@ public partial class MainWindow : Window
         {
             AlbumListBox.SelectedIndex = 0;
         }
+    }
+
+    private async Task RefreshAlbumFoldersAsync()
+    {
+        var folders = await _albumDatabase.GetAllAlbumFoldersAsync();
+        var options = new List<AlbumFolderOption>
+        {
+            new() { Id = null, Name = "(No folder)" }
+        };
+
+        options.AddRange(folders
+            .OrderBy(folder => folder.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(folder => new AlbumFolderOption { Id = folder.Id, Name = folder.Name }));
+
+        var selectedCreate = AlbumFolderComboBox.SelectedValue as string;
+        var selectedFilter = AlbumFolderFilterComboBox.SelectedValue as string;
+
+        _albumFolders.Clear();
+        foreach (var option in options)
+        {
+            _albumFolders.Add(option);
+        }
+
+        AlbumFolderComboBox.SelectedValue = selectedCreate;
+        AlbumFolderFilterComboBox.SelectedValue = selectedFilter;
+
+        if (AlbumFolderComboBox.SelectedIndex < 0)
+        {
+            AlbumFolderComboBox.SelectedIndex = 0;
+        }
+
+        if (AlbumFolderFilterComboBox.SelectedIndex < 0)
+        {
+            AlbumFolderFilterComboBox.SelectedIndex = 0;
+        }
+    }
+
+    private async void CreateAlbumFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var name = Interaction.InputBox("Album folder name:", "Create Album Folder", string.Empty)?.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        var folder = new AlbumFolder
+        {
+            Name = name,
+            CreatedDate = DateTime.UtcNow
+        };
+
+        await _albumDatabase.InsertAlbumFolderAsync(folder);
+        await RefreshAlbumFoldersAsync();
+        AlbumFolderComboBox.SelectedValue = folder.Id;
+        AlbumFolderFilterComboBox.SelectedValue = folder.Id;
+        await RefreshAlbumsAsync();
+        SetStatus($"Created album folder '{name}'.");
+    }
+
+    private async void RenameAlbumFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var selectedId = AlbumFolderFilterComboBox.SelectedValue as string;
+        if (string.IsNullOrWhiteSpace(selectedId))
+        {
+            SetStatus("Select a folder in the filter dropdown to rename.");
+            return;
+        }
+
+        var folder = await _albumDatabase.GetAlbumFolderAsync(selectedId);
+        if (folder is null)
+        {
+            return;
+        }
+
+        var newName = Interaction.InputBox("New folder name:", "Rename Album Folder", folder.Name)?.Trim();
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            return;
+        }
+
+        folder.Name = newName;
+        await _albumDatabase.UpdateAlbumFolderAsync(folder);
+        await RefreshAlbumFoldersAsync();
+        AlbumFolderComboBox.SelectedValue = selectedId;
+        AlbumFolderFilterComboBox.SelectedValue = selectedId;
+        await RefreshAlbumsAsync();
+        SetStatus($"Renamed folder to '{newName}'.");
+    }
+
+    private async void DeleteAlbumFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var selectedId = AlbumFolderFilterComboBox.SelectedValue as string;
+        if (string.IsNullOrWhiteSpace(selectedId))
+        {
+            SetStatus("Select a folder in the filter dropdown to delete.");
+            return;
+        }
+
+        var folder = await _albumDatabase.GetAlbumFolderAsync(selectedId);
+        if (folder is null)
+        {
+            return;
+        }
+
+        var result = System.Windows.MessageBox.Show(this,
+            $"Delete folder '{folder.Name}'? Albums in it will move to top level.",
+            "Delete Album Folder",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (result != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var albums = await _albumDatabase.GetAlbumsInFolderAsync(selectedId);
+        foreach (var album in albums)
+        {
+            album.ParentId = null;
+            album.LastModifiedDate = DateTime.UtcNow;
+            album.LastModifiedBy = Environment.UserName;
+            await _albumDatabase.UpdateAlbumAsync(album);
+        }
+
+        await _albumDatabase.DeleteAlbumFolderAsync(selectedId);
+        await RefreshAlbumFoldersAsync();
+        AlbumFolderComboBox.SelectedIndex = 0;
+        AlbumFolderFilterComboBox.SelectedIndex = 0;
+        await RefreshAlbumsAsync();
+        SetStatus($"Deleted folder '{folder.Name}'.");
+    }
+
+    private async void MoveAlbumToFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (AlbumListBox.SelectedItem is not Album album)
+        {
+            SetStatus("Select an album to move.");
+            return;
+        }
+
+        album.ParentId = AlbumFolderComboBox.SelectedValue as string;
+        album.LastModifiedDate = DateTime.UtcNow;
+        album.LastModifiedBy = Environment.UserName;
+        await _albumDatabase.UpdateAlbumAsync(album);
+        await RefreshAlbumsAsync();
+        AlbumListBox.SelectedItem = _albums.FirstOrDefault(a => a.Id == album.Id);
+        SetStatus($"Moved album '{album.Name}'.");
+    }
+
+    private async void AlbumFolderFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        await RefreshAlbumsAsync();
     }
 
     private async void RenameAlbum_Click(object sender, RoutedEventArgs e)
@@ -391,8 +703,83 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLogger.Error("Add selected to album failed.", ex);
             SetStatus($"Add to album failed: {ex.Message}");
         }
+    }
+
+    private async void ValidateAlbumLinks_Click(object sender, RoutedEventArgs e)
+    {
+        if (AlbumListBox.SelectedItem is not Album album)
+        {
+            SetStatus("Select an album first.");
+            return;
+        }
+
+        var references = await _albumDatabase.GetAlbumPhotoReferencesAsync(album.Id);
+        var broken = 0;
+        foreach (var reference in references)
+        {
+            var isBroken = !File.Exists(reference.LocalPath);
+            if (reference.IsBroken != isBroken)
+            {
+                reference.IsBroken = isBroken;
+                await _albumDatabase.UpdatePhotoReferenceAsync(album.Id, reference);
+            }
+
+            if (isBroken)
+            {
+                broken++;
+            }
+        }
+
+        await ApplyAlbumFilterAsync(album.Id, album.Name);
+        SetStatus($"Validation complete. Broken links: {broken}.");
+    }
+
+    private async void RelinkBrokenLinks_Click(object sender, RoutedEventArgs e)
+    {
+        if (AlbumListBox.SelectedItem is not Album album)
+        {
+            SetStatus("Select an album first.");
+            return;
+        }
+
+        var references = await _albumDatabase.GetAlbumPhotoReferencesAsync(album.Id);
+        var brokenReferences = references.Where(reference => reference.IsBroken || !File.Exists(reference.LocalPath)).ToList();
+        if (brokenReferences.Count == 0)
+        {
+            SetStatus("No broken links to relink.");
+            return;
+        }
+
+        var relinked = 0;
+        foreach (var broken in brokenReferences)
+        {
+            var filename = Path.GetFileName(broken.LocalPath);
+            var candidate = _allPhotos.FirstOrDefault(photo =>
+                string.Equals(photo.FileName, filename, StringComparison.OrdinalIgnoreCase));
+
+            if (candidate is null)
+            {
+                continue;
+            }
+
+            await _albumDatabase.RemovePhotoReferenceAsync(album.Id, broken.OneDrivePhotoId);
+            await _albumDatabase.AddPhotoReferenceAsync(album.Id, new AlbumPhotoReference
+            {
+                OneDrivePhotoId = candidate.OneDriveId,
+                LocalPath = candidate.LocalPath,
+                FileHash = BuildLightweightFileHash(candidate),
+                DateAdded = broken.DateAdded,
+                Notes = broken.Notes,
+                IsBroken = false
+            });
+            relinked++;
+        }
+
+        await ApplyAlbumFilterAsync(album.Id, album.Name);
+        SetStatus($"Relink complete. Relinked {relinked}/{brokenReferences.Count} broken references.");
     }
 
     private async void AlbumListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -577,8 +964,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        ZoomSlider.Value = 1;
         SelectedPhotoNameText.Text = photo.FileName;
-        SelectedPhotoMetaText.Text = $"Path: {photo.LocalPath}\nTaken: {photo.DateTaken:yyyy-MM-dd HH:mm:ss}\nModified: {photo.LastModifiedDateTime:yyyy-MM-dd HH:mm:ss}\nSize: {photo.FileSize:N0} bytes\nShared: {photo.IsShared}";
+        var tags = photo.Metadata?.Tags?.Select(tag => tag.LocalizedName).Take(6).ToList() ?? [];
+        var tagText = tags.Count > 0 ? string.Join(", ", tags) : "(none)";
+        SelectedPhotoMetaText.Text = $"Path: {photo.LocalPath}\nTaken: {photo.DateTaken:yyyy-MM-dd HH:mm:ss}\nModified: {photo.LastModifiedDateTime:yyyy-MM-dd HH:mm:ss}\nSize: {photo.FileSize:N0} bytes\nShared: {photo.IsShared}\nTags: {tagText}";
         SelectedPhotoImage.Source = BuildImageSource(photo.LocalPath);
     }
 
@@ -682,6 +1072,7 @@ public partial class MainWindow : Window
 
         if (!File.Exists(_settingsPath))
         {
+            _isFirstRun = true;
             return;
         }
 
@@ -708,10 +1099,13 @@ public partial class MainWindow : Window
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
             }
+
+            _isFirstRun = false;
         }
         catch
         {
             // Keep defaults when settings are invalid.
+            _isFirstRun = true;
         }
     }
 
@@ -950,14 +1344,23 @@ public partial class MainWindow : Window
         };
     }
 
+    private sealed class AlbumFolderOption
+    {
+        public string? Id { get; init; }
+        public string Name { get; init; } = string.Empty;
+    }
+
     private sealed class AppUiSettings
     {
         public string RootPath { get; set; } = string.Empty;
         public List<string> IncludedFolders { get; set; } = [];
         public SortMode SortMode { get; set; } = SortMode.DateTaken;
         public int MetadataRefreshDays { get; set; } = 7;
+        public int ThumbnailSize { get; set; } = 320;
+        public int ThumbnailCacheLimit { get; set; } = 15000;
         public ExportConflictPolicy ExportConflictPolicy { get; set; } = ExportConflictPolicy.Rename;
         public bool EnableAutoWatcher { get; set; } = true;
+        public string GraphClientId { get; set; } = string.Empty;
         public string? LastSelectedAlbumId { get; set; }
     }
 }

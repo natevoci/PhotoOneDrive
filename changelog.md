@@ -29,6 +29,16 @@
 - Moved scan + cache-upsert work off the UI thread so background refresh no longer repeatedly resumes heavy loops on the dispatcher.
 - Changed gallery list replacement to batched async updates with dispatcher yields to avoid long UI freezes when many photos are reloaded.
 
+**feat: complete major TODO workflows (albums, navigation, reliability, release prep)**
+- Added album-folder hierarchy management UI (create/rename/delete folder, filter albums by folder, move album between folders).
+- Added album link maintenance tools (validate broken references and relink missing photos by filename against current scan inventory).
+- Added move semantics for selected photos into another folder.
+- Added detail-panel navigation controls (prev/next), zoom slider, and slideshow mode.
+- Expanded settings with thumbnail size, thumbnail-cache limit, and Graph client-id placeholder.
+- Added first-run onboarding prompt for initial setup and structured file logging under `%LOCALAPPDATA%\\PhotoOneDrive\\logs`.
+- Added `PhotoOneDrive.Tests` with SQLite persistence tests and added publish profile `FolderProfile.pubxml`.
+- Added release process instructions to `README.md` and CLI publish profile command.
+
 **feat: repository guidance and planning artifacts**
 - Added Copilot instruction files under `.github/` and scoped instruction files.
 - Added `README.md` run/build/publish instructions and `TODO.md` for remaining implementation items.

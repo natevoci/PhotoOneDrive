@@ -17,7 +17,7 @@ public sealed class PathToImageConverter : IValueConverter
 
         try
         {
-            var thumbnailPath = ThumbnailCacheService.GetOrCreateThumbnailPath(path, 320);
+            var thumbnailPath = ThumbnailCacheService.GetOrCreateThumbnailPath(path);
             if (string.IsNullOrWhiteSpace(thumbnailPath) || !File.Exists(thumbnailPath))
             {
                 return null;
@@ -26,7 +26,7 @@ public sealed class PathToImageConverter : IValueConverter
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = 220;
+            bitmap.DecodePixelWidth = Math.Max(96, ThumbnailCacheService.ThumbnailPixelSize);
             bitmap.UriSource = new Uri(thumbnailPath, UriKind.Absolute);
             bitmap.EndInit();
             bitmap.Freeze();
