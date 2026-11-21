@@ -1,19 +1,5 @@
-using Microsoft.UI.Xaml;
-
 namespace PhotoOneDrive.WinUI;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
-    public App()
-    {
-        this.InitializeComponent();
-    }
-
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
-    {
-        m_window = new MainWindow();
-        m_window.Activate();
-    }
-
-    private Window? m_window;
 }

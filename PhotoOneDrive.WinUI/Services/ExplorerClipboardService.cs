@@ -1,14 +1,14 @@
 using PhotoOneDrive.Core.Models;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
+using System.Collections.Specialized;
+using System.IO;
 
 namespace PhotoOneDrive.WinUI.Services;
 
 public sealed class ExplorerClipboardService
 {
-    public async Task<int> CopyPhotosAsync(IEnumerable<Photo> photos, CancellationToken cancellationToken = default)
+    public Task<int> CopyPhotosAsync(IEnumerable<Photo> photos, CancellationToken cancellationToken = default)
     {
-        var storageItems = new List<IStorageItem>();
+        var files = new StringCollection();
 
         foreach (var path in photos.Select(p => p.LocalPath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -21,8 +21,7 @@ public sealed class ExplorerClipboardService
 
             try
             {
-                var file = await StorageFile.GetFileFromPathAsync(path);
-                storageItems.Add(file);
+                files.Add(path);
             }
             catch
             {
@@ -30,15 +29,12 @@ public sealed class ExplorerClipboardService
             }
         }
 
-        if (storageItems.Count == 0)
+        if (files.Count == 0)
         {
-            return 0;
+            return Task.FromResult(0);
         }
 
-        var package = new DataPackage();
-        package.SetStorageItems(storageItems);
-        Clipboard.SetContent(package);
-        Clipboard.Flush();
-        return storageItems.Count;
+        System.Windows.Clipboard.SetFileDropList(files);
+        return Task.FromResult(files.Count);
     }
 }

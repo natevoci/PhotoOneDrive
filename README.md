@@ -29,10 +29,10 @@ Planned next (not complete in this MVP):
 
 - Windows 11
 - .NET SDK 9.0.x
-- Visual Studio 2022 with Windows App SDK / WinUI build tools installed
+- Visual Studio 2022 (or VS Code) with .NET desktop tooling
 - VS Code (optional) with C# Dev Kit extension for editing/debugging C#
 
-> `dotnet build` on CLI may fail for WinUI if the Windows XAML compiler/build tools are not present in the environment. Core/Data projects build successfully from CLI.
+> The current MVP desktop shell is WPF (`PhotoOneDrive.WinUI` project name retained for continuity), so CLI build/run/publish works directly with .NET SDK + desktop workload.
 
 ## Visual Studio workflow (build, run, publish)
 
@@ -56,7 +56,7 @@ Planned next (not complete in this MVP):
 ## VS Code workflow (build, run, publish)
 
 VS Code is supported for editing and for building Core/Data projects from terminal.  
-For WinUI app run/debug/publish, Visual Studio is still the recommended path.
+For desktop app run/debug/publish, Visual Studio is the most convenient path, but CLI also works.
 
 1. Open the repository folder in VS Code.
 2. Install extensions (if prompted):
@@ -70,7 +70,7 @@ For WinUI app run/debug/publish, Visual Studio is still the recommended path.
 5. **Run**:
    - Use Visual Studio for WinUI app run/debug (`PhotoOneDrive.WinUI`).
 6. **Publish**:
-   - Use Visual Studio publish flow above, or CLI publish commands below if WinUI tooling is fully available.
+   - Use Visual Studio publish flow above, or CLI publish commands below.
 
 ## Command-line workflow (build, run, publish)
 
@@ -82,15 +82,13 @@ From repository root:
   - `dotnet build PhotoOneDrive.Core\PhotoOneDrive.Core.csproj`
 - **Build Data project**:
   - `dotnet build PhotoOneDrive.Data\PhotoOneDrive.Data.csproj`
-- **Build WinUI project**:
+- **Build desktop app project**:
   - `dotnet build PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj`
-- **Run WinUI project**:
+- **Run desktop app project**:
   - `dotnet run --project PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj`
-- **Publish WinUI project**:
+- **Publish desktop app project**:
   - `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -c Release -r win-x64 --self-contained true`
-  - Output is under: `PhotoOneDrive.WinUI\bin\Release\net9.0-windows10.0.22621.0\win-x64\publish\`
-
-If WinUI build/run/publish fails with XAML compiler/tooling errors, install/repair Visual Studio 2022 workloads for Windows app development and retry (Visual Studio is the most reliable path for WinUI packaging/tooling).
+  - Output is under: `PhotoOneDrive.WinUI\bin\Release\net8.0-windows\win-x64\publish\`
 
 ## Notes
 

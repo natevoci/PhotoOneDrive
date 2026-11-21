@@ -1,44 +1,45 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
 using PhotoOneDrive.Core.Models;
 using PhotoOneDrive.Data;
 using PhotoOneDrive.WinUI.Services;
-using Windows.Storage.Pickers;
-using WinRT.Interop;
+using Forms = System.Windows.Forms;
 
 namespace PhotoOneDrive.WinUI;
 
-public sealed partial class MainWindow : Window
+public partial class MainWindow : Window
 {
     private readonly LocalPhotoDiscoveryService _photoDiscoveryService = new();
     private readonly ExplorerClipboardService _clipboardService = new();
     private readonly IAlbumDatabase _albumDatabase;
 
-    public ObservableCollection<string> FolderFilters { get; } = [];
-    public ObservableCollection<Photo> Photos { get; } = [];
-    public ObservableCollection<Album> Albums { get; } = [];
-    public ObservableCollection<Photo> SelectedAlbumPhotos { get; } = [];
+    private readonly ObservableCollection<string> _folderFilters = [];
+    private readonly ObservableCollection<Photo> _photos = [];
+    private readonly ObservableCollection<Album> _albums = [];
+    private readonly ObservableCollection<Photo> _selectedAlbumPhotos = [];
 
     public MainWindow()
     {
         InitializeComponent();
-        Closed += MainWindow_Closed;
+        Closing += MainWindow_Closing;
+        PreviewKeyDown += MainWindow_PreviewKeyDown;
 
         RootPathTextBox.Text = DetectDefaultOneDrivePath();
-        FolderFilters.Add(RootPathTextBox.Text);
-        FolderListView.SelectedItems.Add(RootPathTextBox.Text);
+        _folderFilters.Add(RootPathTextBox.Text);
+
+        FolderListBox.ItemsSource = _folderFilters;
+        FolderListBox.SelectedItems.Add(RootPathTextBox.Text);
+
+        PhotoGrid.ItemsSource = _photos;
+        AlbumListBox.ItemsSource = _albums;
+        AlbumPhotosListBox.ItemsSource = _selectedAlbumPhotos;
 
         _albumDatabase = new SqliteAlbumDatabase(BuildDatabasePath(RootPathTextBox.Text));
 
         _ = InitializeAsync();
-    }
-
-    private async void MainWindow_Closed(object sender, WindowEventArgs args)
-    {
-        await _albumDatabase.CloseAsync();
     }
 
     private async Task InitializeAsync()
@@ -51,69 +52,89 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Initialization failed: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus($"Initialization failed: {ex.Message}");
         }
     }
 
-    private async void BrowseRoot_Click(object sender, RoutedEventArgs e)
+    private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        var picker = new FolderPicker();
-        var hwnd = WindowNative.GetWindowHandle(this);
-        InitializeWithWindow.Initialize(picker, hwnd);
-        picker.FileTypeFilter.Add("*");
+        await _albumDatabase.CloseAsync();
+    }
 
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder is null)
+    private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C)
+        {
+            e.Handled = true;
+            CopySelected_Click(this, new RoutedEventArgs());
+            return;
+        }
+
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.R)
+        {
+            e.Handled = true;
+            _ = ScanAsync();
+        }
+    }
+
+    private void BrowseRoot_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "Select OneDrive root folder",
+            UseDescriptionForTitle = true
+        };
+
+        if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
         {
             return;
         }
 
-        RootPathTextBox.Text = folder.Path;
-
-        if (!FolderFilters.Contains(folder.Path, StringComparer.OrdinalIgnoreCase))
+        RootPathTextBox.Text = dialog.SelectedPath;
+        if (!_folderFilters.Contains(dialog.SelectedPath, StringComparer.OrdinalIgnoreCase))
         {
-            FolderFilters.Add(folder.Path);
+            _folderFilters.Add(dialog.SelectedPath);
         }
 
-        FolderListView.SelectedItems.Clear();
-        FolderListView.SelectedItems.Add(folder.Path);
-        SetStatus($"Root folder updated: {folder.Path}");
+        FolderListBox.SelectedItems.Clear();
+        FolderListBox.SelectedItems.Add(dialog.SelectedPath);
+        SetStatus($"Root folder updated: {dialog.SelectedPath}");
     }
 
-    private async void AddFolder_Click(object sender, RoutedEventArgs e)
+    private void AddFolder_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FolderPicker();
-        var hwnd = WindowNative.GetWindowHandle(this);
-        InitializeWithWindow.Initialize(picker, hwnd);
-        picker.FileTypeFilter.Add("*");
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "Add folder filter",
+            UseDescriptionForTitle = true
+        };
 
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder is null)
+        if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
         {
             return;
         }
 
-        if (!FolderFilters.Contains(folder.Path, StringComparer.OrdinalIgnoreCase))
+        if (!_folderFilters.Contains(dialog.SelectedPath, StringComparer.OrdinalIgnoreCase))
         {
-            FolderFilters.Add(folder.Path);
+            _folderFilters.Add(dialog.SelectedPath);
         }
 
-        FolderListView.SelectedItems.Add(folder.Path);
-        SetStatus($"Added folder filter: {folder.Path}");
+        FolderListBox.SelectedItems.Add(dialog.SelectedPath);
+        SetStatus($"Added folder filter: {dialog.SelectedPath}");
     }
 
     private void RemoveFolder_Click(object sender, RoutedEventArgs e)
     {
-        var selected = FolderListView.SelectedItems.Cast<string>().ToList();
+        var selected = FolderListBox.SelectedItems.Cast<string>().ToList();
         if (selected.Count == 0)
         {
-            SetStatus("Select folder filters to remove.", InfoBarSeverity.Warning);
+            SetStatus("Select folder filters to remove.");
             return;
         }
 
         foreach (var folder in selected)
         {
-            FolderFilters.Remove(folder);
+            _folderFilters.Remove(folder);
         }
 
         SetStatus($"Removed {selected.Count} folder filter(s).");
@@ -126,15 +147,15 @@ public sealed partial class MainWindow : Window
 
     private async Task ScanAsync()
     {
-        var selectedFolders = FolderListView.SelectedItems.Cast<string>().ToList();
+        var selectedFolders = FolderListBox.SelectedItems.Cast<string>().ToList();
         if (selectedFolders.Count == 0)
         {
-            selectedFolders = FolderFilters.ToList();
+            selectedFolders = _folderFilters.ToList();
         }
 
         if (selectedFolders.Count == 0)
         {
-            SetStatus("No folders selected to scan.", InfoBarSeverity.Warning);
+            SetStatus("No folders selected to scan.");
             return;
         }
 
@@ -142,26 +163,26 @@ public sealed partial class MainWindow : Window
         try
         {
             var photos = await _photoDiscoveryService.ScanFoldersAsync(selectedFolders);
-            Photos.Clear();
+            _photos.Clear();
             foreach (var photo in photos)
             {
-                Photos.Add(photo);
+                _photos.Add(photo);
             }
 
             SetStatus($"Scan completed. {photos.Count} photo(s) found.");
         }
         catch (Exception ex)
         {
-            SetStatus($"Scan failed: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus($"Scan failed: {ex.Message}");
         }
     }
 
     private async void CopySelected_Click(object sender, RoutedEventArgs e)
     {
-        var selectedPhotos = PhotoListView.SelectedItems.Cast<Photo>().ToList();
+        var selectedPhotos = PhotoGrid.SelectedItems.Cast<Photo>().ToList();
         if (selectedPhotos.Count == 0)
         {
-            SetStatus("Select photos before copying.", InfoBarSeverity.Warning);
+            SetStatus("Select photos before copying.");
             return;
         }
 
@@ -174,21 +195,21 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Copy failed: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus($"Copy failed: {ex.Message}");
         }
     }
 
     private void OpenSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (PhotoListView.SelectedItem is not Photo photo)
+        if (PhotoGrid.SelectedItem is not Photo photo)
         {
-            SetStatus("Select a photo to open.", InfoBarSeverity.Warning);
+            SetStatus("Select a photo to open.");
             return;
         }
 
         if (!File.Exists(photo.LocalPath))
         {
-            SetStatus("Selected file no longer exists.", InfoBarSeverity.Error);
+            SetStatus("Selected file no longer exists.");
             return;
         }
 
@@ -205,7 +226,7 @@ public sealed partial class MainWindow : Window
         var name = NewAlbumNameTextBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
-            SetStatus("Enter an album name.", InfoBarSeverity.Warning);
+            SetStatus("Enter an album name.");
             return;
         }
 
@@ -227,7 +248,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Create album failed: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus($"Create album failed: {ex.Message}");
         }
     }
 
@@ -239,30 +260,30 @@ public sealed partial class MainWindow : Window
     private async Task RefreshAlbumsAsync()
     {
         var albums = await _albumDatabase.GetAllAlbumsAsync();
-        Albums.Clear();
+        _albums.Clear();
         foreach (var album in albums)
         {
-            Albums.Add(album);
+            _albums.Add(album);
         }
 
-        if (AlbumListView.SelectedItem is null && Albums.Count > 0)
+        if (AlbumListBox.SelectedItem is null && _albums.Count > 0)
         {
-            AlbumListView.SelectedIndex = 0;
+            AlbumListBox.SelectedIndex = 0;
         }
     }
 
     private async void AddSelectedToAlbum_Click(object sender, RoutedEventArgs e)
     {
-        if (AlbumListView.SelectedItem is not Album album)
+        if (AlbumListBox.SelectedItem is not Album album)
         {
-            SetStatus("Select an album first.", InfoBarSeverity.Warning);
+            SetStatus("Select an album first.");
             return;
         }
 
-        var selected = PhotoListView.SelectedItems.Cast<Photo>().ToList();
+        var selected = PhotoGrid.SelectedItems.Cast<Photo>().ToList();
         if (selected.Count == 0)
         {
-            SetStatus("Select photos to add to album.", InfoBarSeverity.Warning);
+            SetStatus("Select photos to add to album.");
             return;
         }
 
@@ -285,13 +306,13 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Add to album failed: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus($"Add to album failed: {ex.Message}");
         }
     }
 
-    private async void AlbumListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void AlbumListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (AlbumListView.SelectedItem is Album album)
+        if (AlbumListBox.SelectedItem is Album album)
         {
             await LoadSelectedAlbumPhotosAsync(album);
         }
@@ -301,7 +322,7 @@ public sealed partial class MainWindow : Window
     {
         var references = await _albumDatabase.GetAlbumPhotoReferencesAsync(album.Id);
         var photos = references
-            .Select(reference => Photos.FirstOrDefault(photo => string.Equals(photo.OneDriveId, reference.OneDrivePhotoId, StringComparison.OrdinalIgnoreCase))
+            .Select(reference => _photos.FirstOrDefault(photo => string.Equals(photo.OneDriveId, reference.OneDrivePhotoId, StringComparison.OrdinalIgnoreCase))
                                ?? new Photo
                                {
                                    OneDriveId = reference.OneDrivePhotoId,
@@ -311,24 +332,11 @@ public sealed partial class MainWindow : Window
                                })
             .ToList();
 
-        SelectedAlbumPhotos.Clear();
+        _selectedAlbumPhotos.Clear();
         foreach (var photo in photos)
         {
-            SelectedAlbumPhotos.Add(photo);
+            _selectedAlbumPhotos.Add(photo);
         }
-    }
-
-    private async void CopyKeyboardAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = true;
-        CopySelected_Click(this, new RoutedEventArgs());
-        await Task.CompletedTask;
-    }
-
-    private async void RefreshKeyboardAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = true;
-        await ScanAsync();
     }
 
     private static string DetectDefaultOneDrivePath()
@@ -361,10 +369,8 @@ public sealed partial class MainWindow : Window
         return Convert.ToHexString(bytes);
     }
 
-    private void SetStatus(string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
+    private void SetStatus(string message)
     {
-        StatusInfoBar.Severity = severity;
-        StatusInfoBar.Message = message;
-        StatusInfoBar.IsOpen = true;
+        StatusTextBlock.Text = message;
     }
 }
