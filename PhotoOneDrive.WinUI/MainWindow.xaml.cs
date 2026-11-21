@@ -1,12 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using PhotoOneDrive.Core.Models;
 using PhotoOneDrive.Data;
 using PhotoOneDrive.WinUI.Services;
-using Forms = System.Windows.Forms;
 
 namespace PhotoOneDrive.WinUI;
 
@@ -16,28 +16,26 @@ public partial class MainWindow : Window
     private readonly ExplorerClipboardService _clipboardService = new();
     private readonly IAlbumDatabase _albumDatabase;
 
-    private readonly ObservableCollection<string> _folderFilters = [];
-    private readonly ObservableCollection<Photo> _photos = [];
+    private readonly string _settingsPath;
     private readonly ObservableCollection<Album> _albums = [];
-    private readonly ObservableCollection<Photo> _selectedAlbumPhotos = [];
+
+    public ObservableCollection<Photo> Photos { get; } = [];
+
+    private string _rootPath = string.Empty;
+    private List<string> _folderFilters = [];
 
     public MainWindow()
     {
         InitializeComponent();
         Closing += MainWindow_Closing;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
+        DataContext = this;
 
-        RootPathTextBox.Text = DetectDefaultOneDrivePath();
-        _folderFilters.Add(RootPathTextBox.Text);
+        _settingsPath = BuildSettingsPath();
+        LoadSettings();
 
-        FolderListBox.ItemsSource = _folderFilters;
-        FolderListBox.SelectedItems.Add(RootPathTextBox.Text);
-
-        PhotoGrid.ItemsSource = _photos;
+        _albumDatabase = new SqliteAlbumDatabase(BuildDatabasePath());
         AlbumListBox.ItemsSource = _albums;
-        AlbumPhotosListBox.ItemsSource = _selectedAlbumPhotos;
-
-        _albumDatabase = new SqliteAlbumDatabase(BuildDatabasePath(RootPathTextBox.Text));
 
         _ = InitializeAsync();
     }
@@ -77,67 +75,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BrowseRoot_Click(object sender, RoutedEventArgs e)
+    private async void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new Forms.FolderBrowserDialog
+        var dialog = new SettingsWindow(_rootPath, _folderFilters)
         {
-            Description = "Select OneDrive root folder",
-            UseDescriptionForTitle = true
+            Owner = this
         };
 
-        if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        if (dialog.ShowDialog() != true || !dialog.Saved)
         {
             return;
         }
 
-        RootPathTextBox.Text = dialog.SelectedPath;
-        if (!_folderFilters.Contains(dialog.SelectedPath, StringComparer.OrdinalIgnoreCase))
-        {
-            _folderFilters.Add(dialog.SelectedPath);
-        }
-
-        FolderListBox.SelectedItems.Clear();
-        FolderListBox.SelectedItems.Add(dialog.SelectedPath);
-        SetStatus($"Root folder updated: {dialog.SelectedPath}");
-    }
-
-    private void AddFolder_Click(object sender, RoutedEventArgs e)
-    {
-        using var dialog = new Forms.FolderBrowserDialog
-        {
-            Description = "Add folder filter",
-            UseDescriptionForTitle = true
-        };
-
-        if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
-        {
-            return;
-        }
-
-        if (!_folderFilters.Contains(dialog.SelectedPath, StringComparer.OrdinalIgnoreCase))
-        {
-            _folderFilters.Add(dialog.SelectedPath);
-        }
-
-        FolderListBox.SelectedItems.Add(dialog.SelectedPath);
-        SetStatus($"Added folder filter: {dialog.SelectedPath}");
-    }
-
-    private void RemoveFolder_Click(object sender, RoutedEventArgs e)
-    {
-        var selected = FolderListBox.SelectedItems.Cast<string>().ToList();
-        if (selected.Count == 0)
-        {
-            SetStatus("Select folder filters to remove.");
-            return;
-        }
-
-        foreach (var folder in selected)
-        {
-            _folderFilters.Remove(folder);
-        }
-
-        SetStatus($"Removed {selected.Count} folder filter(s).");
+        _rootPath = dialog.RootPath;
+        _folderFilters = dialog.IncludedFolders;
+        SaveSettings();
+        SetStatus("Settings saved.");
+        await ScanAsync();
     }
 
     private async void Scan_Click(object sender, RoutedEventArgs e)
@@ -147,28 +101,23 @@ public partial class MainWindow : Window
 
     private async Task ScanAsync()
     {
-        var selectedFolders = FolderListBox.SelectedItems.Cast<string>().ToList();
-        if (selectedFolders.Count == 0)
+        if (_folderFilters.Count == 0)
         {
-            selectedFolders = _folderFilters.ToList();
-        }
-
-        if (selectedFolders.Count == 0)
-        {
-            SetStatus("No folders selected to scan.");
+            SetStatus("No included folders configured. Open Settings to add folders.");
             return;
         }
 
         SetStatus("Scanning photos...");
         try
         {
-            var photos = await _photoDiscoveryService.ScanFoldersAsync(selectedFolders);
-            _photos.Clear();
+            var photos = await _photoDiscoveryService.ScanFoldersAsync(_folderFilters, _rootPath);
+            Photos.Clear();
             foreach (var photo in photos)
             {
-                _photos.Add(photo);
+                Photos.Add(photo);
             }
 
+            SummaryTextBlock.Text = $"{Photos.Count} photo(s)";
             SetStatus($"Scan completed. {photos.Count} photo(s) found.");
         }
         catch (Exception ex)
@@ -179,7 +128,7 @@ public partial class MainWindow : Window
 
     private async void CopySelected_Click(object sender, RoutedEventArgs e)
     {
-        var selectedPhotos = PhotoGrid.SelectedItems.Cast<Photo>().ToList();
+        var selectedPhotos = PhotoGalleryListBox.SelectedItems.Cast<Photo>().ToList();
         if (selectedPhotos.Count == 0)
         {
             SetStatus("Select photos before copying.");
@@ -201,7 +150,7 @@ public partial class MainWindow : Window
 
     private void OpenSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (PhotoGrid.SelectedItem is not Photo photo)
+        if (PhotoGalleryListBox.SelectedItem is not Photo photo)
         {
             SetStatus("Select a photo to open.");
             return;
@@ -280,7 +229,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var selected = PhotoGrid.SelectedItems.Cast<Photo>().ToList();
+        var selected = PhotoGalleryListBox.SelectedItems.Cast<Photo>().ToList();
         if (selected.Count == 0)
         {
             SetStatus("Select photos to add to album.");
@@ -301,7 +250,6 @@ public partial class MainWindow : Window
                 await _albumDatabase.AddPhotoReferenceAsync(album.Id, reference);
             }
 
-            await LoadSelectedAlbumPhotosAsync(album);
             SetStatus($"Added {selected.Count} photo(s) to album '{album.Name}'.");
         }
         catch (Exception ex)
@@ -310,33 +258,72 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void AlbumListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private void AlbumListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (AlbumListBox.SelectedItem is Album album)
+        // Reserved for next iteration (album-filtered gallery mode).
+    }
+
+    private void LoadSettings()
+    {
+        var fallbackRoot = DetectDefaultOneDrivePath();
+        _rootPath = fallbackRoot;
+        _folderFilters = [fallbackRoot];
+
+        if (!File.Exists(_settingsPath))
         {
-            await LoadSelectedAlbumPhotosAsync(album);
+            return;
+        }
+
+        try
+        {
+            var text = File.ReadAllText(_settingsPath);
+            var settings = JsonSerializer.Deserialize<AppUiSettings>(text);
+            if (settings is null)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(settings.RootPath))
+            {
+                _rootPath = settings.RootPath;
+            }
+
+            if (settings.IncludedFolders?.Count > 0)
+            {
+                _folderFilters = settings.IncludedFolders
+                    .Where(path => !string.IsNullOrWhiteSpace(path))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+        }
+        catch
+        {
+            // Keep defaults when settings are invalid.
         }
     }
 
-    private async Task LoadSelectedAlbumPhotosAsync(Album album)
+    private void SaveSettings()
     {
-        var references = await _albumDatabase.GetAlbumPhotoReferencesAsync(album.Id);
-        var photos = references
-            .Select(reference => _photos.FirstOrDefault(photo => string.Equals(photo.OneDriveId, reference.OneDrivePhotoId, StringComparison.OrdinalIgnoreCase))
-                               ?? new Photo
-                               {
-                                   OneDriveId = reference.OneDrivePhotoId,
-                                   LocalPath = reference.LocalPath,
-                                   FileName = Path.GetFileName(reference.LocalPath),
-                                   DateTaken = reference.DateAdded
-                               })
-            .ToList();
-
-        _selectedAlbumPhotos.Clear();
-        foreach (var photo in photos)
+        var directory = Path.GetDirectoryName(_settingsPath);
+        if (!string.IsNullOrWhiteSpace(directory))
         {
-            _selectedAlbumPhotos.Add(photo);
+            Directory.CreateDirectory(directory);
         }
+
+        var settings = new AppUiSettings
+        {
+            RootPath = _rootPath,
+            IncludedFolders = _folderFilters
+        };
+
+        var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(_settingsPath, json);
+    }
+
+    private static string BuildSettingsPath()
+    {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(appData, "PhotoOneDrive", "ui-settings.json");
     }
 
     private static string DetectDefaultOneDrivePath()
@@ -352,12 +339,9 @@ public partial class MainWindow : Window
         return Directory.Exists(fallback) ? fallback : profilePath;
     }
 
-    private static string BuildDatabasePath(string rootPath)
+    private static string BuildDatabasePath()
     {
-        var basePath = Directory.Exists(rootPath)
-            ? Path.Combine(rootPath, ".photo-onedrive")
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhotoOneDrive");
-
+        var basePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhotoOneDrive");
         Directory.CreateDirectory(basePath);
         return Path.Combine(basePath, "album-library.db");
     }
@@ -372,5 +356,11 @@ public partial class MainWindow : Window
     private void SetStatus(string message)
     {
         StatusTextBlock.Text = message;
+    }
+
+    private sealed class AppUiSettings
+    {
+        public string RootPath { get; set; } = string.Empty;
+        public List<string> IncludedFolders { get; set; } = [];
     }
 }

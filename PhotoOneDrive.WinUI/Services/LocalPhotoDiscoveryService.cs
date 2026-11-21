@@ -12,7 +12,7 @@ public sealed class LocalPhotoDiscoveryService
         ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tiff", ".webp", ".heic"
     };
 
-    public Task<List<Photo>> ScanFoldersAsync(IEnumerable<string> folders, CancellationToken cancellationToken = default)
+    public Task<List<Photo>> ScanFoldersAsync(IEnumerable<string> folders, string? oneDriveRootPath, CancellationToken cancellationToken = default)
     {
         return Task.Run(() =>
         {
@@ -21,6 +21,7 @@ public sealed class LocalPhotoDiscoveryService
 
             foreach (var folder in folders.Where(Directory.Exists))
             {
+                var isSharedRoot = IsSharedFolderPath(folder, oneDriveRootPath);
                 foreach (var file in EnumerateFilesSafe(folder, cancellationToken))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -45,7 +46,7 @@ public sealed class LocalPhotoDiscoveryService
                         DateTaken = fileInfo.Exists ? fileInfo.CreationTimeUtc : null,
                         CreatedDateTime = fileInfo.Exists ? fileInfo.CreationTimeUtc : DateTime.UtcNow,
                         LastModifiedDateTime = fileInfo.Exists ? fileInfo.LastWriteTimeUtc : DateTime.UtcNow,
-                        IsShared = file.Contains("shared", StringComparison.OrdinalIgnoreCase),
+                        IsShared = isSharedRoot || HasSharedSignalsInPath(file, folder),
                         FolderPath = Path.GetDirectoryName(file) ?? string.Empty
                     });
                 }
@@ -102,5 +103,80 @@ public sealed class LocalPhotoDiscoveryService
         var normalized = fullPath.Trim().ToLowerInvariant();
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
         return Convert.ToHexString(bytes[..16]);
+    }
+
+    private static bool IsSharedFolderPath(string folderPath, string? oneDriveRootPath)
+    {
+        if (folderPath.Contains("shared", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (HasReparsePoint(folderPath))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(oneDriveRootPath))
+        {
+            var root = EnsureTrailingSlash(Path.GetFullPath(oneDriveRootPath));
+            var full = EnsureTrailingSlash(Path.GetFullPath(folderPath));
+            if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                var relative = full[root.Length..].Trim('\\');
+                if (!string.IsNullOrWhiteSpace(relative) && relative.Split('\\').Length == 1 && HasReparsePoint(full))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasSharedSignalsInPath(string filePath, string scanRoot)
+    {
+        if (filePath.Contains("shared", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var root = EnsureTrailingSlash(Path.GetFullPath(scanRoot));
+        var current = Path.GetDirectoryName(filePath);
+        while (!string.IsNullOrWhiteSpace(current))
+        {
+            var fullCurrent = EnsureTrailingSlash(Path.GetFullPath(current));
+            if (!fullCurrent.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            if (HasReparsePoint(fullCurrent))
+            {
+                return true;
+            }
+
+            current = Directory.GetParent(current)?.FullName;
+        }
+
+        return false;
+    }
+
+    private static bool HasReparsePoint(string path)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            return (attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string EnsureTrailingSlash(string value)
+    {
+        return value.EndsWith("\\", StringComparison.Ordinal) ? value : $"{value}\\";
     }
 }

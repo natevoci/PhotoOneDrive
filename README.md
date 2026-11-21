@@ -8,11 +8,12 @@ Windows desktop app prototype that combines:
 ## MVP features implemented
 
 - Scan one or more selected folder filters for photos (recursive).
-- Display discovered photos in a multi-select list.
+- Manage root and included folders in a **Settings** dialog.
+- Display discovered photos in a multi-select **gallery view**.
 - Copy selected photos to clipboard in Explorer-compatible file format (`Ctrl+C`), then paste in File Explorer.
 - Create albums in a local/shared SQLite database.
 - Add selected photos to selected album (virtual references, no file copy).
-- View photos linked to the selected album.
+- Show albums list in the main form.
 
 ## Current scope
 
