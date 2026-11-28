@@ -1,72 +1,59 @@
 # Photo OneDrive TODO
 
-This list tracks the **remaining** items from the implementation plan after the current MVP.
+This list reflects the **current direction**: Graph-first folder/photo source, mandatory sign-in UX, and OneDrive-style river gallery behavior.
 
-## 1) Authentication and OneDrive API
+## 1) Auth-first app flow (P0)
 
-- [x] Implement OAuth 2.0 sign-in flow with Microsoft account.
-- [x] Store and refresh tokens securely (Windows Credential Manager).
-- [x] Add logout and current-account display.
-- [x] Implement Graph API client service for OneDrive metadata.
+- [ ] Remove all pre-auth interactions: disable/lock gallery, albums, scan/actions until authenticated.
+- [ ] On app launch, if no valid session, start sign-in flow immediately.
+- [ ] Replace top-right **Sign In** button with profile/avatar icon and flyout card (OneDrive-style account card).
+- [ ] Add profile card actions: sign out, switch account, view account link.
+- [ ] Add auth-state tests for startup gating behavior.
 
-## 2) Metadata and Identity
+## 2) Graph-first source model (P0)
 
-- [x] Load enriched metadata (tags, people, location, EXIF) from Graph on demand.
-- [ ] Replace pseudo photo IDs with real OneDrive file IDs/GUIDs.
-- [ ] Validate GUID consistency between original and shared shortcut folders.
-- [ ] Add metadata cache and staleness/refresh strategy.
+- [ ] Remove **OneDrive Root Path** setting and all manual root-path dependencies from primary flow.
+- [ ] Remove **Included Folders** setting and local-folder source as primary ingest path.
+- [ ] Implement Graph-driven folder inventory (owned + shared) with persistent OneDrive folder IDs.
+- [ ] Implement Graph-driven photo inventory with OneDrive file IDs as canonical IDs.
+- [ ] Keep local path as an optional cache/interop field only (never canonical identity).
 
-## 3) Gallery and Navigation Enhancements
+## 3) River gallery control (P0/P1)
 
-- [x] Add proper virtualized thumbnail pipeline/cache (current converter is MVP-only).
-- [x] Add single-photo detail pane/view with metadata.
-- [x] Add next/previous navigation, zoom, and slideshow.
-- [x] Add sort options (date taken, date modified, name).
+- [ ] Replace current list layout with custom river layout:
+  - fixed row height
+  - variable tile widths by aspect ratio
+  - as many photos per row as width allows
+- [ ] Remove inline tile text from gallery items (filename/path/shared badges).
+- [ ] Add date separators between rows only when date changes from previous row, or date changes within the row.
+- [ ] Ensure virtualization/recycling for multi-year libraries (no eager materialization).
+- [ ] Add targeted performance tests/profiling checks for memory and scroll smoothness.
 
-## 4) Album System Completion
+## 4) Date navigation controls (P1)
 
-- [x] Add album rename/delete/move operations.
-- [x] Add album folder hierarchy management UI.
-- [x] Show selected album contents as active gallery filter.
-- [x] Add broken-link validation and relink flow for moved/deleted files.
+- [ ] Add quick-jump controls above gallery:
+  - prev/next day
+  - prev/next month
+  - prev/next year
+  - date picker
+- [ ] Implement indexed date navigation to scroll directly to nearest date anchor.
 
-## 5) Explorer Interop
+## 5) UX polish request items (P1)
 
-- [x] Implement drag-and-drop from app to Explorer.
-- [x] Add context menus for photo actions (copy/open/add-to-album/etc.).
-- [x] Add optional cut/move semantics where appropriate.
+- [ ] Make bottom status text selectable/copyable.
+- [ ] Align profile card and header styling with mood-board references.
 
-## 6) Sharing and Multi-user
+## 6) Client ID build configuration (P0)
 
-- [ ] Improve shared-folder detection with OneDrive ownership/shortcut metadata (not path/attributes only).
-- [ ] Support cross-user album references by OneDrive ID.
-- [ ] Add sync-log driven conflict detection/resolution for concurrent edits.
-- [ ] Add optional user attribution/audit display for album changes.
+- [ ] Keep client ID as compile-time setting (not UI-editable).
+- [ ] Support local builds by documented local MSBuild property source (for example user-local `app.settings`, `Directory.Build.props`, or env var).
+- [ ] Keep GitHub Actions installer workflow using repository secret injection.
+- [ ] Add startup validation + clear error message when client ID is missing in build.
 
-## 7) Import / Export
+## 7) Existing longer-horizon items (P2+)
 
-- [x] Implement export selected album/photos to destination folder.
-- [x] Add duplicate filename conflict handling policy (skip/rename/overwrite).
-- [x] Add progress UI for large exports.
-
-## 8) File Watching and Reliability
-
-- [x] Add persisted scan cache to avoid full-scan startup delay.
-- [x] Add FileSystemWatcher-based incremental updates.
-- [x] Add manual full re-scan command (in addition to current scan action).
-- [x] Add resilience for inaccessible paths/network/offline states.
-- [x] Add structured logging and error telemetry hooks.
-
-## 9) Settings and UX polish
-
-- [x] Expand settings (thumbnail size, cache limits, default sort, metadata refresh age).
-- [ ] Improve visual design to more closely match mood-board styling.
-- [x] Add startup state restoration (last album/filter/selection).
-- [x] Add first-run onboarding for folder selection/authentication.
-
-## 10) Packaging, Tests, and Release
-
-- [x] Add unit tests for core/data services.
-- [x] Add integration tests for scan + album persistence flows.
-- [x] Finalize publish profiles and release packaging.
-- [x] Add release notes/changelog process for ongoing updates.
+- [ ] Validate GUID consistency across original/shared surfaces and finalize mapping strategy.
+- [ ] Expand Graph metadata facets (tags/people/location parity and filters).
+- [ ] Improve shared ownership/shortcut semantics beyond local heuristics.
+- [ ] Complete multi-user sync conflict resolution and audit attribution.
+- [ ] Improve visual design to more closely match final mood-board styling.
