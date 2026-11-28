@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using Microsoft.VisualBasic;
 using PhotoOneDrive.Core.Models;
+using PhotoOneDrive.Core.Services;
 using PhotoOneDrive.Data;
 using PhotoOneDrive.WinUI.Services;
 using Forms = System.Windows.Forms;
@@ -21,6 +22,9 @@ public partial class MainWindow : Window
     private readonly IAlbumDatabase _albumDatabase;
     private readonly FileWatcherCoordinator _fileWatcher = new();
     private readonly SemaphoreSlim _scanGate = new(1, 1);
+    private readonly IAuthenticationService _authenticationService;
+    private readonly GraphMetadataService _graphMetadataService;
+    private readonly IMetadataCacheService _metadataCacheService;
 
     private readonly string _settingsPath;
     private readonly ObservableCollection<Album> _albums = [];
@@ -36,6 +40,7 @@ public partial class MainWindow : Window
     private System.Windows.Point _dragStartPoint;
     private bool _isDragging;
     private bool _isFirstRun;
+    private CancellationTokenSource? _metadataLoadCts;
 
     public MainWindow()
     {
@@ -48,6 +53,10 @@ public partial class MainWindow : Window
         LoadSettings();
 
         _albumDatabase = new SqliteAlbumDatabase(BuildDatabasePath());
+        _authenticationService = new MsalAuthenticationService(() => BuildConfiguration.OneDriveGraphClientId);
+        _authenticationService.AuthenticationChanged += AuthenticationService_AuthenticationChanged;
+        _graphMetadataService = new GraphMetadataService(_authenticationService, () => _rootPath);
+        _metadataCacheService = new SqliteMetadataCacheService(_albumDatabase, () => TimeSpan.FromDays(Math.Max(1, _settings.MetadataRefreshDays)));
         AlbumListBox.ItemsSource = _albums;
         AlbumFolderComboBox.ItemsSource = _albumFolders;
         AlbumFolderFilterComboBox.ItemsSource = _albumFolders;
@@ -71,6 +80,8 @@ public partial class MainWindow : Window
             await RefreshAlbumFoldersAsync();
             await RefreshAlbumsAsync();
             ThumbnailCacheService.Configure(_settings.ThumbnailSize, _settings.ThumbnailCacheLimit);
+            await _authenticationService.TryLoadSavedAccountAsync();
+            UpdateAuthenticationUi();
 
             if (_isFirstRun)
             {
@@ -119,6 +130,9 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        _authenticationService.AuthenticationChanged -= AuthenticationService_AuthenticationChanged;
+        _metadataLoadCts?.Cancel();
+        _metadataLoadCts?.Dispose();
         _slideshowTimer.Stop();
         _fileWatcher.Dispose();
         await _albumDatabase.CloseAsync();
@@ -140,6 +154,70 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void SignIn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var account = await _authenticationService.AuthenticateAsync();
+            if (account is null)
+            {
+                SetStatus("Sign in was not completed.");
+                return;
+            }
+
+            SetStatus($"Signed in as {account.DisplayName}.");
+            UpdateAuthenticationUi();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("Sign in failed.", ex);
+            SetStatus($"Sign in failed: {ex.Message}");
+        }
+    }
+
+    private async void SignOut_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _authenticationService.LogoutAsync();
+            UpdateAuthenticationUi();
+            SetStatus("Signed out.");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("Sign out failed.", ex);
+            SetStatus($"Sign out failed: {ex.Message}");
+        }
+    }
+
+    private async void LoadMetadataForSelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (PhotoGalleryListBox.SelectedItem is not Photo photo)
+        {
+            SetStatus("Select a photo first.");
+            return;
+        }
+
+        await EnsureMetadataForPhotoAsync(photo, forceRefresh: true);
+        UpdateSelectionDetails();
+    }
+
+    private void AuthenticationService_AuthenticationChanged(object? sender, AuthenticationChangedEventArgs e)
+    {
+        Dispatcher.Invoke(UpdateAuthenticationUi);
+    }
+
+    private void UpdateAuthenticationUi()
+    {
+        var account = _authenticationService.CurrentAccount;
+        var signedIn = account is not null;
+        AuthStatusTextBlock.Text = signedIn
+            ? $"Signed in: {account!.DisplayName}"
+            : "Not signed in";
+        SignInButton.IsEnabled = !signedIn;
+        SignOutButton.IsEnabled = signedIn;
+    }
+
     private async void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new SettingsWindow(
@@ -150,8 +228,7 @@ public partial class MainWindow : Window
             _settings.MetadataRefreshDays,
             _settings.EnableAutoWatcher,
             _settings.ThumbnailSize,
-            _settings.ThumbnailCacheLimit,
-            _settings.GraphClientId)
+            _settings.ThumbnailCacheLimit)
         {
             Owner = this
         };
@@ -169,7 +246,6 @@ public partial class MainWindow : Window
         _settings.EnableAutoWatcher = dialog.EnableAutoWatcher;
         _settings.ThumbnailSize = dialog.ThumbnailSize;
         _settings.ThumbnailCacheLimit = dialog.ThumbnailCacheLimit;
-        _settings.GraphClientId = dialog.GraphClientId;
         _settings.LastSelectedAlbumId = _activeAlbumId;
 
         ThumbnailCacheService.Configure(_settings.ThumbnailSize, _settings.ThumbnailCacheLimit);
@@ -955,6 +1031,15 @@ public partial class MainWindow : Window
 
     private void PhotoGalleryListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        UpdateSelectionDetails();
+        if (PhotoGalleryListBox.SelectedItem is Photo selected)
+        {
+            _ = EnsureMetadataForPhotoAsync(selected, forceRefresh: false);
+        }
+    }
+
+    private void UpdateSelectionDetails()
+    {
         var photo = PhotoGalleryListBox.SelectedItem as Photo;
         if (photo is null)
         {
@@ -966,9 +1051,10 @@ public partial class MainWindow : Window
 
         ZoomSlider.Value = 1;
         SelectedPhotoNameText.Text = photo.FileName;
-        var tags = photo.Metadata?.Tags?.Select(tag => tag.LocalizedName).Take(6).ToList() ?? [];
+        var tags = photo.Metadata?.Tags?.Select(tag => tag.LocalizedName).Where(tag => !string.IsNullOrWhiteSpace(tag)).Take(8).ToList() ?? [];
         var tagText = tags.Count > 0 ? string.Join(", ", tags) : "(none)";
-        SelectedPhotoMetaText.Text = $"Path: {photo.LocalPath}\nTaken: {photo.DateTaken:yyyy-MM-dd HH:mm:ss}\nModified: {photo.LastModifiedDateTime:yyyy-MM-dd HH:mm:ss}\nSize: {photo.FileSize:N0} bytes\nShared: {photo.IsShared}\nTags: {tagText}";
+        var graphState = photo.Metadata?.IsGraphMetadataLoaded == true ? "Loaded" : "Not loaded";
+        SelectedPhotoMetaText.Text = $"Path: {photo.LocalPath}\nTaken: {photo.DateTaken:yyyy-MM-dd HH:mm:ss}\nModified: {photo.LastModifiedDateTime:yyyy-MM-dd HH:mm:ss}\nSize: {photo.FileSize:N0} bytes\nShared: {photo.IsShared}\nGraph metadata: {graphState}\nTags: {tagText}";
         SelectedPhotoImage.Source = BuildImageSource(photo.LocalPath);
     }
 
@@ -1344,6 +1430,62 @@ public partial class MainWindow : Window
         };
     }
 
+    private async Task EnsureMetadataForPhotoAsync(Photo photo, bool forceRefresh)
+    {
+        if (!_authenticationService.IsAuthenticated)
+        {
+            return;
+        }
+
+        var needsRefresh = forceRefresh ||
+                           photo.Metadata is null ||
+                           !photo.Metadata.IsGraphMetadataLoaded ||
+                           !photo.Metadata.GraphMetadataLastRefreshedUtc.HasValue ||
+                           DateTime.UtcNow - photo.Metadata.GraphMetadataLastRefreshedUtc.Value > TimeSpan.FromDays(Math.Max(1, _settings.MetadataRefreshDays));
+
+        if (!needsRefresh)
+        {
+            return;
+        }
+
+        if (!forceRefresh && !string.IsNullOrWhiteSpace(photo.OneDriveId))
+        {
+            var cachedMetadata = await _metadataCacheService.GetAsync(photo.OneDriveId);
+            if (cachedMetadata is not null)
+            {
+                photo.Metadata = cachedMetadata;
+                Dispatcher.Invoke(UpdateSelectionDetails);
+                return;
+            }
+        }
+
+        _metadataLoadCts?.Cancel();
+        _metadataLoadCts?.Dispose();
+        _metadataLoadCts = new CancellationTokenSource();
+        var token = _metadataLoadCts.Token;
+
+        try
+        {
+            var lookup = await _graphMetadataService.GetPhotoMetadataByPathAsync(photo.LocalPath, token);
+            if (lookup is null || token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            photo.OneDriveId = lookup.OneDriveId;
+            photo.IsShared = photo.IsShared || lookup.IsShared;
+            photo.Metadata = lookup.Metadata;
+            await _metadataCacheService.SetAsync(photo.OneDriveId, lookup.Metadata, token);
+            await _albumDatabase.UpsertCachedPhotoAsync(MapPhotoToCachedPhoto(photo));
+            Dispatcher.Invoke(UpdateSelectionDetails);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("Graph metadata load failed.", ex);
+            SetStatus($"Metadata load failed: {ex.Message}");
+        }
+    }
+
     private sealed class AlbumFolderOption
     {
         public string? Id { get; init; }
@@ -1360,7 +1502,6 @@ public partial class MainWindow : Window
         public int ThumbnailCacheLimit { get; set; } = 15000;
         public ExportConflictPolicy ExportConflictPolicy { get; set; } = ExportConflictPolicy.Rename;
         public bool EnableAutoWatcher { get; set; } = true;
-        public string GraphClientId { get; set; } = string.Empty;
         public string? LastSelectedAlbumId { get; set; }
     }
 }

@@ -11,6 +11,7 @@ Windows desktop app prototype that combines:
 - Manage root and included folders in a **Settings** dialog.
 - Display discovered photos in a multi-select **gallery view**.
 - Navigate selected photos with detail-panel **previous/next**, **zoom**, and **slideshow** controls.
+- Sign in with Microsoft account and load Graph metadata for selected photos.
 - Copy selected photos to clipboard in Explorer-compatible file format (`Ctrl+C`), then paste in File Explorer.
 - Move selected photos to another folder from inside the app.
 - Create albums in a local/shared SQLite database.
@@ -26,8 +27,8 @@ Implemented now:
 - Album persistence in SQLite (`.photo-onedrive\album-library.db` under the selected root when possible).
 
 Planned next (not complete in this MVP):
-- OneDrive OAuth login + Microsoft Graph metadata (tags/people/location).
 - OneDrive ID reconciliation against Graph.
+- Deeper Graph enrichment parity (people/tags/location facets as exposed per tenant/account).
 
 ## Run prerequisites
 
@@ -45,6 +46,7 @@ Planned next (not complete in this MVP):
 3. Set startup project to `PhotoOneDrive.WinUI`.
 4. **Run**: press `F5`.
 5. In the app:
+   - click **Sign In**,
    - confirm/edit the root path,
    - add folder filters as needed,
    - click **Scan**,
@@ -91,7 +93,7 @@ From repository root:
 - **Run desktop app project**:
   - `dotnet run --project PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj`
 - **Publish desktop app project**:
-  - `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -c Release -r win-x64 --self-contained true`
+  - `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -c Release -r win-x64 --self-contained true /p:OneDriveGraphClientId=<your-app-client-id>`
   - Output is under: `PhotoOneDrive.WinUI\bin\Release\net8.0-windows\win-x64\publish\`
   - Or use publish profile: `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -p:PublishProfile=FolderProfile`
 
@@ -102,10 +104,19 @@ From repository root:
    - `dotnet build PhotoOneDrive.sln -v minimal`
    - `dotnet test PhotoOneDrive.Tests\PhotoOneDrive.Tests.csproj -v minimal`
 3. Publish with:
-   - `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -p:PublishProfile=FolderProfile`
+   - `dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj -p:PublishProfile=FolderProfile /p:OneDriveGraphClientId=<your-app-client-id>`
 4. Create release notes from the latest `changelog.md` entries.
+
+## OAuth app registration and CI secret
+
+- The Graph client ID is now a **build-time setting**, not a UI setting.
+- Supply it with MSBuild property `OneDriveGraphClientId` when building/publishing.
+- For GitHub Actions installer builds, set repository secret:
+  - `ONEDRIVE_GRAPH_CLIENT_ID`
+  - Workflow file: `.github/workflows/build-installer.yml`
 
 ## Notes
 
 - The app currently generates deterministic local IDs for discovered files until Graph-backed OneDrive IDs are wired.
+- After Graph metadata lookup for a photo, OneDrive IDs are upgraded from local pseudo IDs to Graph item IDs.
 - Album records are virtual references (path + id/hash metadata), not duplicated image files.

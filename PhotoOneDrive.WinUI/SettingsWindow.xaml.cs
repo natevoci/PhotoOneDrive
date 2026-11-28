@@ -17,7 +17,6 @@ public partial class SettingsWindow : Window
     public bool EnableAutoWatcher => AutoWatcherCheckBox.IsChecked == true;
     public int ThumbnailSize => int.TryParse(ThumbnailSizeTextBox.Text, out var size) ? Math.Clamp(size, 96, 640) : 320;
     public int ThumbnailCacheLimit => int.TryParse(ThumbnailCacheLimitTextBox.Text, out var count) ? Math.Clamp(count, 500, 100000) : 15000;
-    public string GraphClientId => GraphClientIdTextBox.Text.Trim();
 
     public SettingsWindow(
         string rootPath,
@@ -27,8 +26,7 @@ public partial class SettingsWindow : Window
         int metadataRefreshDays,
         bool enableAutoWatcher,
         int thumbnailSize,
-        int thumbnailCacheLimit,
-        string graphClientId)
+        int thumbnailCacheLimit)
     {
         InitializeComponent();
         RootPathTextBox.Text = rootPath;
@@ -40,7 +38,6 @@ public partial class SettingsWindow : Window
         AutoWatcherCheckBox.IsChecked = enableAutoWatcher;
         ThumbnailSizeTextBox.Text = Math.Clamp(thumbnailSize, 96, 640).ToString();
         ThumbnailCacheLimitTextBox.Text = Math.Clamp(thumbnailCacheLimit, 500, 100000).ToString();
-        GraphClientIdTextBox.Text = graphClientId;
     }
 
     private void BrowseRoot_Click(object sender, RoutedEventArgs e)

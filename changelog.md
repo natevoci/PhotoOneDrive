@@ -39,6 +39,17 @@
 - Added `PhotoOneDrive.Tests` with SQLite persistence tests and added publish profile `FolderProfile.pubxml`.
 - Added release process instructions to `README.md` and CLI publish profile command.
 
+**feat: OAuth + Graph metadata loading**
+- Added Microsoft account OAuth sign-in/sign-out with MSAL and persisted encrypted token cache.
+- Added Graph metadata service to resolve drive items by local path and fetch OneDrive metadata facets (`image`, `photo`, `cTag`, timestamps, shared state).
+- Wired on-demand metadata loading from selection and explicit **Load Graph Metadata** action.
+- Added metadata cache service integration to persist and reuse Graph metadata from SQLite-backed cache.
+
+**build: move Graph client id to compile-time configuration**
+- Removed Graph client-id input from the Settings UI and switched auth to read `OneDriveGraphClientId` from assembly build metadata.
+- Added MSBuild property support in `PhotoOneDrive.WinUI.csproj` so local/CI builds inject the client id at compile/publish time.
+- Added GitHub Actions workflow `.github/workflows/build-installer.yml` that builds/tests/publishes and consumes `ONEDRIVE_GRAPH_CLIENT_ID` secret.
+
 **feat: repository guidance and planning artifacts**
 - Added Copilot instruction files under `.github/` and scoped instruction files.
 - Added `README.md` run/build/publish instructions and `TODO.md` for remaining implementation items.

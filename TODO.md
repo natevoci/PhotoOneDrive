@@ -4,14 +4,14 @@ This list tracks the **remaining** items from the implementation plan after the 
 
 ## 1) Authentication and OneDrive API
 
-- [ ] Implement OAuth 2.0 sign-in flow with Microsoft account.
-- [ ] Store and refresh tokens securely (Windows Credential Manager).
-- [ ] Add logout and current-account display.
-- [ ] Implement Graph API client service for OneDrive metadata.
+- [x] Implement OAuth 2.0 sign-in flow with Microsoft account.
+- [x] Store and refresh tokens securely (Windows Credential Manager).
+- [x] Add logout and current-account display.
+- [x] Implement Graph API client service for OneDrive metadata.
 
 ## 2) Metadata and Identity
 
-- [ ] Load enriched metadata (tags, people, location, EXIF) from Graph on demand.
+- [x] Load enriched metadata (tags, people, location, EXIF) from Graph on demand.
 - [ ] Replace pseudo photo IDs with real OneDrive file IDs/GUIDs.
 - [ ] Validate GUID consistency between original and shared shortcut folders.
 - [ ] Add metadata cache and staleness/refresh strategy.

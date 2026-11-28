@@ -1,0 +1,45 @@
+name: Build installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    env:
+      ONEDRIVE_GRAPH_CLIENT_ID: ${{ secrets.ONEDRIVE_GRAPH_CLIENT_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build PhotoOneDrive.sln -c Release -v minimal
+
+      - name: Test
+        run: dotnet test PhotoOneDrive.Tests\PhotoOneDrive.Tests.csproj -c Release -v minimal
+
+      - name: Publish desktop app
+        run: >
+          dotnet publish PhotoOneDrive.WinUI\PhotoOneDrive.WinUI.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          /p:OneDriveGraphClientId=${{ env.ONEDRIVE_GRAPH_CLIENT_ID }}
+          /p:PublishDir=${{ github.workspace }}\artifacts\publish\
+
+      - name: Upload publish artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: photo-onedrive-win-x64
+          path: artifacts\publish\

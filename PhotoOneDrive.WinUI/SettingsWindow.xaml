@@ -74,8 +74,6 @@
                     <ColumnDefinition Width="120" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="120" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Text="Thumb size" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -83,9 +81,6 @@
 
                 <TextBlock Grid.Column="2" Text="Thumb cache files" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBox x:Name="ThumbnailCacheLimitTextBox" Grid.Column="3" Margin="0,0,14,0" />
-
-                <TextBlock Grid.Column="4" Text="Azure app client id" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <TextBox x:Name="GraphClientIdTextBox" Grid.Column="5" />
             </Grid>
         </Grid>
 
