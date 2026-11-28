@@ -32,6 +32,10 @@ packages/
 *.tmp
 *.temp
 
+# Local build configuration
+Directory.Build.props
+app.settings
+
 # Runtime/local data produced by the app
 *.db
 *.db-shm

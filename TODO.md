@@ -17,6 +17,7 @@ This list reflects the **current direction**: Graph-first folder/photo source, m
 - [ ] Implement Graph-driven folder inventory (owned + shared) with persistent OneDrive folder IDs.
 - [ ] Implement Graph-driven photo inventory with OneDrive file IDs as canonical IDs.
 - [ ] Keep local path as an optional cache/interop field only (never canonical identity).
+- [ ] Load image bytes/thumbnails from local OneDrive-synced files by default (network fallback only when needed).
 
 ## 3) River gallery control (P0/P1)
 
@@ -45,10 +46,10 @@ This list reflects the **current direction**: Graph-first folder/photo source, m
 
 ## 6) Client ID build configuration (P0)
 
-- [ ] Keep client ID as compile-time setting (not UI-editable).
-- [ ] Support local builds by documented local MSBuild property source (for example user-local `app.settings`, `Directory.Build.props`, or env var).
-- [ ] Keep GitHub Actions installer workflow using repository secret injection.
-- [ ] Add startup validation + clear error message when client ID is missing in build.
+- [x] Keep client ID as compile-time setting (not UI-editable).
+- [x] Support local builds by documented local MSBuild property source (for example user-local `app.settings`, `Directory.Build.props`, or env var).
+- [x] Keep GitHub Actions installer workflow using repository secret injection.
+- [x] Add startup validation + clear error message when client ID is missing in build.
 
 ## 7) Existing longer-horizon items (P2+)
 

@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Copy to Directory.Build.props (gitignored) and set your app registration client id -->
+    <OneDriveGraphClientId>00000000-0000-0000-0000-000000000000</OneDriveGraphClientId>
+  </PropertyGroup>
+</Project>

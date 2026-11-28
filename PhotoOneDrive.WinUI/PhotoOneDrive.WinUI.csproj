@@ -7,6 +7,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>latest</LangVersion>
+    <OneDriveGraphClientId Condition="'$(OneDriveGraphClientId)' == '' and '$(ONEDRIVE_GRAPH_CLIENT_ID)' != ''">$(ONEDRIVE_GRAPH_CLIENT_ID)</OneDriveGraphClientId>
     <OneDriveGraphClientId Condition="'$(OneDriveGraphClientId)' == ''">__SET_ONEDRIVE_GRAPH_CLIENT_ID__</OneDriveGraphClientId>
   </PropertyGroup>
 

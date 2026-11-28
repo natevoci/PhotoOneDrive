@@ -111,6 +111,14 @@ From repository root:
 
 - The Graph client ID is now a **build-time setting**, not a UI setting.
 - Supply it with MSBuild property `OneDriveGraphClientId` when building/publishing.
+- Local build options:
+  1. **User-local props file** (recommended):
+     - copy `Directory.Build.props.example` to `Directory.Build.props` (gitignored)
+     - set `<OneDriveGraphClientId>...</OneDriveGraphClientId>`
+  2. **Environment variable**:
+     - set `ONEDRIVE_GRAPH_CLIENT_ID` before `dotnet build` / `dotnet publish`
+  3. **CLI override**:
+     - pass `/p:OneDriveGraphClientId=<your-app-client-id>` directly
 - For GitHub Actions installer builds, set repository secret:
   - `ONEDRIVE_GRAPH_CLIENT_ID`
   - Workflow file: `.github/workflows/build-installer.yml`

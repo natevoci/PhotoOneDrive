@@ -23,6 +23,14 @@ jobs:
       - name: Restore
         run: dotnet restore
 
+      - name: Validate Graph client id secret
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace("${{ env.ONEDRIVE_GRAPH_CLIENT_ID }}")) {
+            Write-Error "Missing required secret: ONEDRIVE_GRAPH_CLIENT_ID"
+            exit 1
+          }
+
       - name: Build
         run: dotnet build PhotoOneDrive.sln -c Release -v minimal
 

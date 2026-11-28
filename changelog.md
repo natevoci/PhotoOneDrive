@@ -2,6 +2,19 @@
 
 ## Feature History
 
+### 2026-11-28
+
+**docs: update plan direction and source-of-image clarification**
+- Updated `TODO.md` for the current Graph-first roadmap and added an explicit task to keep image loading local-first from OneDrive-synced files.
+- Updated the session plan artifact to state local-file image rendering with network fallback only when required.
+
+**build: complete client-id configuration workflow**
+- Added startup validation and clear user-visible error when Graph client ID is missing from the build.
+- Added local developer configuration path via `Directory.Build.props.example` plus environment-variable fallback (`ONEDRIVE_GRAPH_CLIENT_ID`).
+- Hardened CI workflow to fail fast if `ONEDRIVE_GRAPH_CLIENT_ID` secret is missing before publish.
+- Marked the TODO “Client ID build configuration” section complete.
+- Added local gitignored `Directory.Build.props` with the current app registration client ID for local builds.
+
 ### 2026-11-21
 
 **feat: bootstrap project and MVP desktop app**

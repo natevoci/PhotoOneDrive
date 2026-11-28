@@ -76,11 +76,27 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (!BuildConfiguration.IsGraphClientIdConfigured)
+            {
+                AppLogger.Warn("Startup validation failed: Graph client ID is missing.");
+                SignInButton.IsEnabled = false;
+                AuthStatusTextBlock.Text = "App not configured";
+                SetStatus(BuildConfiguration.MissingClientIdMessage);
+                System.Windows.MessageBox.Show(this,
+                    $"{BuildConfiguration.MissingClientIdMessage}\n\nSet OneDriveGraphClientId for local builds or ONEDRIVE_GRAPH_CLIENT_ID in CI.",
+                    "Configuration required",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+
             await _albumDatabase.InitializeAsync();
             await RefreshAlbumFoldersAsync();
             await RefreshAlbumsAsync();
             ThumbnailCacheService.Configure(_settings.ThumbnailSize, _settings.ThumbnailCacheLimit);
-            await _authenticationService.TryLoadSavedAccountAsync();
+            if (BuildConfiguration.IsGraphClientIdConfigured)
+            {
+                await _authenticationService.TryLoadSavedAccountAsync();
+            }
             UpdateAuthenticationUi();
 
             if (_isFirstRun)
@@ -209,6 +225,14 @@ public partial class MainWindow : Window
 
     private void UpdateAuthenticationUi()
     {
+        if (!BuildConfiguration.IsGraphClientIdConfigured)
+        {
+            AuthStatusTextBlock.Text = "Graph client ID missing";
+            SignInButton.IsEnabled = false;
+            SignOutButton.IsEnabled = false;
+            return;
+        }
+
         var account = _authenticationService.CurrentAccount;
         var signedIn = account is not null;
         AuthStatusTextBlock.Text = signedIn
